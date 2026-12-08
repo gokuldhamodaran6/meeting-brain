@@ -179,9 +179,9 @@ h('stt:transcribe', ({ audio, model, language, embed, instant }) => new Promise(
 h('interview:check', ({ lines }) => looksLikeInterview(lines));
 h('brain:analyze', ({ text, ctx }) => brain.analyze(text, ctx));
 h('script:open', async () => { const r = await dialog.showOpenDialog(win, { properties: ['openFile'], filters: [{ name: 'Script', extensions: ['txt', 'md', 'docx', 'pdf'] }] }); if (r.canceled) return null; return await ingest.readFile(r.filePaths[0]); });
-h('brief:list', () => store.getBriefs().map((b) => ({ id: b.id, title: (b.generated && b.generated.title) || (b.description || 'New meeting').slice(0, 60), updatedAt: b.updatedAt })));
+h('brief:list', () => store.getBriefs().map((b) => ({ id: b.id, title: b.name || (b.generated && b.generated.title) || (b.description || 'New meeting').slice(0, 60), updatedAt: b.updatedAt })));
 h('brief:get', ({ id }) => store.getBrief(id));
-h('brief:save', ({ brief }) => { const b = { id: brief.id || 'b' + Date.now().toString(36), createdAt: brief.createdAt || new Date().toISOString(), description: String(brief.description || '').slice(0, 6000), files: brief.files || [], updates: brief.updates || [], generated: brief.generated || null, generatedAt: brief.generatedAt || null }; return store.saveBrief(b); });
+h('brief:save', ({ brief }) => { const b = { id: brief.id || 'b' + Date.now().toString(36), createdAt: brief.createdAt || new Date().toISOString(), name: String(brief.name || '').slice(0, 80), description: String(brief.description || '').slice(0, 6000), files: brief.files || [], updates: brief.updates || [], generated: brief.generated || null, generatedAt: brief.generatedAt || null }; return store.saveBrief(b); });
 h('brief:addFiles', async ({ id }) => {
   const b = store.getBrief(id); if (!b) throw new Error('Save the meeting description first.');
   const r = await dialog.showOpenDialog(win, { properties: ['openFile', 'multiSelections'], filters: [{ name: 'Documents and data', extensions: ['pdf', 'docx', 'xlsx', 'xls', 'csv', 'txt', 'md', 'html'] }] });

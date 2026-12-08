@@ -33,7 +33,7 @@
     <div class="card"><h3>Prepare for a meeting</h3><p class="sub">Three quick steps, all optional except step 1. Your brain uses this in every reply. In a hurry? Press <b>Skip and start</b> at the bottom.</p>
       <div class="pstep"><span class="pnum">1</span><div class="pbody"><b>Which meeting?</b><small class="muted">Pick a saved meeting to continue it, or start a new one.</small>
         <div class="row" style="margin-top:8px"><select id="briefPick" style="max-width:340px"></select><button class="btn sm" id="bNew">New meeting</button><button class="btn sm" id="bDel">Delete</button></div>
-        <textarea id="bDesc" rows="3" style="margin-top:8px" placeholder="What is it about? e.g. Weekly performance review with my CEO. We cover this week's numbers, risks and what I need from him."></textarea></div></div>
+        <input id="bName" placeholder="Meeting name, e.g. Weekly review with CEO" style="margin-top:8px;width:100%"><textarea id="bDesc" rows="2" style="margin-top:8px" placeholder="What is it about? (optional)"></textarea></div></div>
       <div class="pstep"><span class="pnum">2</span><div class="pbody"><b>Add what you have <em class="opt">optional</em></b><small class="muted">Reports, spreadsheets, notes or decks (PDF). I read them so answers use your real numbers.</small>
         <div class="row" style="margin-top:8px"><button class="btn" id="bFiles">Attach files</button><span id="bFileList" class="row"></span></div></div></div>
       <div class="pstep"><span class="pnum">3</span><div class="pbody"><b>Anything new since last time? <em class="opt">optional</em></b><small class="muted">One line each. These go straight into the briefing.</small>
@@ -66,6 +66,7 @@
   </section>
 
   <section id="v-memory" class="page hidden"><div class="wrap">
+    <div class="card"><h3>Every meeting, by year, month and day</h3><p class="sub">Kept for life. Ask your brain about any of them, even months later.</p><div id="timeline"></div></div>
     <div class="card"><h3>Your brain card</h3><p class="sub">What the app knows about you. Every reply is written from this, so it sounds like you and never invents your experience.</p>
       <div id="brainCard" class="brain-card"></div>
       <div class="row" style="margin-top:12px"><button class="btn pri" id="teachBtn">Teach your brain</button><button class="btn" id="rebuildBtn">Rebuild from my documents</button><span class="hint" id="profAt"></span></div></div>
@@ -176,11 +177,11 @@
 </div></div>
 
 <div id="pick" class="modal hidden"><div class="sheet" style="max-width:560px">
-  <h2>Which meeting is this?</h2>
-  <p>Pick a saved meeting and your brain carries on from last time, or start a new one.</p>
+  <h2>Is this a saved meeting or a new one?</h2>
+  <p>Pick a saved meeting to carry on from last time, create a new one with a name, or just start a quick meeting.</p>
   <div id="pickList" class="picklist"></div>
   <div id="pickOld" class="hidden"><label class="fl">Anything new since last time? (optional)</label><input id="pickUpd" placeholder="e.g. CRM migration is now 90% done, blocked on one approval" style="width:100%"></div>
-  <div id="pickNew" class="hidden"><label class="fl">What is this meeting about?</label><textarea id="pickDesc" rows="3" placeholder="e.g. Weekly review with my CEO. We cover this week's numbers, risks and what I need from him." style="width:100%"></textarea></div>
+  <div id="pickNew" class="hidden"><label class="fl">Meeting name</label><input id="pickName" placeholder="e.g. Weekly review with CEO" style="width:100%"><label class="fl">What is it about? (optional)</label><textarea id="pickDesc" rows="2" placeholder="A line or two helps the brain prepare" style="width:100%"></textarea></div>
   <p id="pickMsg" class="muted" role="status"></p>
   <div class="row" style="justify-content:space-between;margin-top:8px"><button class="btn" id="pickNone" title="Start now and transcribe without preparing">Skip preparation</button><span class="row"><button class="btn" id="pickCancel">Cancel</button><button class="btn hidden" id="pickPrep">Prepare in detail first</button><button class="btn pri" id="pickGo">Start meeting</button></span></div>
 </div></div>
