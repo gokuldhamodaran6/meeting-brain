@@ -17,7 +17,8 @@
       <h1 id="pageTitle">Prepare</h1>
       <span id="live" class="pill"><span class="dot"></span><span id="liveTxt">Ready</span></span><span id="briefPill" class="pill hidden" title="Replies use this meeting brief"></span>
       <div class="grow"></div>
-    <button class="iconbtn" id="overlayBtn" title="Compact overlay (Cmd/Ctrl+Shift+Space shows or hides the window)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="14" rx="3"/><rect x="12" y="11" width="7" height="5" rx="1.5" fill="currentColor" stroke="none"/></svg></button>
+      <label class="opwrap" title="Window opacity"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M12 3s6 6.5 6 11a6 6 0 0 1-12 0c0-4.5 6-11 6-11z"/></svg><input type="range" id="opSlider" min="40" max="100" step="5" value="100"></label>
+    <button class="iconbtn" id="overlayBtn" title="Small window / full window (Cmd/Ctrl+Shift+Space shows or hides the window)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="14" rx="3"/><rect x="12" y="11" width="7" height="5" rx="1.5" fill="currentColor" stroke="none"/></svg></button>
     <button class="iconbtn" id="gear" title="Settings"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></button>
       <button class="cta" id="startBtn">Start</button>
     </header>
@@ -94,7 +95,8 @@
   <div class="srow"><span>Use my memory</span><label class="sw"><input type="checkbox" data-set="useMemory"><i></i></label></div>
   <div class="srow"><span>Web for current facts</span><label class="sw"><input type="checkbox" data-set="allowWeb"><i></i></label></div>
   <div class="srow"><span>Float above all apps</span><label class="sw"><input type="checkbox" data-set="pinOnTop"><i></i></label></div>
-  <div class="srow"><span>Window opacity</span><input type="range" data-set="opacity" min="50" max="100" step="5" style="width:130px"></div>
+  <div class="srow"><span>Shrink to a small window when a meeting starts</span><label class="sw"><input type="checkbox" data-set="autoCompact"><i></i></label></div>
+  <div class="srow"><span>Small window opacity</span><input type="range" data-set="opacity" min="50" max="100" step="5" style="width:130px"></div>
   <div class="srow"><span>Translate into</span><select id="target" data-set="target"></select></div>
   <div class="srow"><span>My English</span><select data-set="english"><option value="indian-professional">Professional Indian</option><option value="neutral">Neutral</option></select></div>
   <div class="srow"><span>Vocabulary</span><select data-set="level"><option value="simple">Simple</option><option value="medium">Medium</option><option value="elevated">Elevated</option></select></div>

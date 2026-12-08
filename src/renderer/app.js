@@ -248,7 +248,7 @@ async function start() {
     const m = new Capture('You', mic, onSegment); await m.start(); captures.push(m);
     session = { id: 's' + Date.now(), title: (brief && brief.generated && brief.generated.title) || 'Meeting ' + new Date().toLocaleString(), startedAt: new Date().toISOString(), lines: [], briefId: brief && brief.id };
     lines = []; seq = 0; interview = false; $('#interviewBanner').classList.add('hidden'); renderAll(); view('live');
-    running = true; setLive(true); status(sttReady ? 'Listening…' : 'Loading the speech model (first run downloads it once)…', false, true);
+    running = true; setLive(true); if (S.autoCompact !== false) setCompact(true); status(sttReady ? 'Listening…' : 'Loading the speech model (first run downloads it once)…', false, true);
     saveTimer = setInterval(autosave, 20000);
   } catch (e) { status('Could not start: ' + e.message, true); captures.forEach((c) => c.stop()); captures = []; }
 }
@@ -259,6 +259,7 @@ function autosave() {
 }
 async function stop() {
   captures.forEach((c) => c.stop()); captures = []; running = false; clearInterval(saveTimer); setLive(false);
+  await setCompact(false);
   await new Promise((r) => setTimeout(r, 1500)); if (assembler) assembler.flushAll(); await new Promise((r) => setTimeout(r, 2500)); autosave();
   if (lines.length >= 2) { view('notes'); await makeNotes(); }
   status('');
@@ -279,7 +280,9 @@ function renderNotes(n) {
 $('#notesBtn').onclick = makeNotes;
 
 // ---------- overlay ----------
-$('#overlayBtn').onclick = async () => { overlay = !overlay; document.body.classList.toggle('overlay', overlay); $('#overlayBtn').classList.toggle('on', overlay); view('live'); await mb.call('win:overlay', { on: overlay }); };
+async function setCompact(on) { if (overlay === on) return; overlay = on; document.body.classList.toggle('overlay', on); $('#overlayBtn').classList.toggle('on', on); if (on) view('live'); await mb.call('win:overlay', { on }); }
+$('#overlayBtn').onclick = () => setCompact(!overlay);
+$('#opSlider').oninput = () => { const v = +$('#opSlider').value / 100; S.opacity = v; mb.call('settings:set', { opacity: v }); };
 
 // ---------- memory / profile ----------
 async function refreshProfile() {
@@ -544,7 +547,7 @@ mb.onUpdate((u) => showUpd(u));
   $('#target').innerHTML = LANGS.map((l) => `<option>${l}</option>`).join('');
   document.querySelectorAll('[data-set]').forEach((el) => { const k = el.dataset.set, v = S[k]; if (el.type === 'checkbox') el.checked = !!v; else el.value = k === 'opacity' ? Math.round((v || 1) * 100) : v; });
   $('#myVoice').value = S.myVoice || ''; $('#scriptText').value = S.scriptText || ''; document.documentElement.style.setProperty('--ts', (S.textSize || 19) + 'px');
-  refreshBriefs(); refreshIdentity(); mb.call('update:state').then(showUpd).catch(() => {});
+  $('#opSlider').value = Math.round((S.opacity || 1) * 100); refreshBriefs(); refreshIdentity(); mb.call('update:state').then(showUpd).catch(() => {});
   mb.call('stt:load', { model: S.whisper }).catch(() => {});
   const c = await mb.call('claude:check');
   status(c.ok ? 'Claude is connected through your subscription.' : c.error, !c.ok);

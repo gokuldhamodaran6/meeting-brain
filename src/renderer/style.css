@@ -121,13 +121,21 @@ label.fl{display:block;font-size:12px;font-weight:600;color:var(--tx2);margin:14
 .sheet{width:min(620px,100%);max-height:92vh;overflow:auto;background:var(--glass);backdrop-filter:blur(50px) saturate(1.5);border:1px solid var(--line);border-radius:22px;padding:26px 28px;box-shadow:0 30px 80px rgba(0,0,0,.5);animation:rise .25s ease both}
 .sheet h2{margin:0 0 6px;font-size:22px;letter-spacing:-.02em}.sheet p{color:var(--tx2);margin:0 0 6px}
 
-/* overlay (compact floating) mode */
-body.overlay .toolbar .segmented,body.overlay .toolbar .brand,body.overlay .conv #transcript,body.overlay .quick{display:none}
-body.overlay .toolbar{padding-left:80px;gap:8px}
-body.overlay .conv{flex:none;height:auto}
+/* small floating window */
+.opwrap{display:none;align-items:center;gap:6px;color:var(--tx3)}.opwrap svg{width:16px;height:16px}.opwrap input{width:84px}
+body.overlay .opwrap{display:flex}
+body.overlay .side,body.overlay .toolbar h1,body.overlay .quick,body.overlay .convbar,body.overlay #briefPill{display:none}
+body.overlay.platform-darwin .toolbar{padding-left:84px}
+body.overlay .toolbar{height:46px;padding-right:12px;gap:8px}
 body.overlay .view{flex-direction:column}
-body.overlay .brain{width:100%;min-width:0;border:0;flex:1}
-body.overlay #capline{display:block}
+body.overlay .conv{flex:1;min-height:0}
+body.overlay #transcript{padding:12px 16px 4px}
+body.overlay .orig{font-size:14px;line-height:1.45}body.overlay .tr{font-size:13px}
+body.overlay .msg{margin-bottom:12px;gap:9px}body.overlay .avatar{width:26px;height:26px;font-size:11px}
+body.overlay .empty{margin-top:4vh}body.overlay .empty h2{font-size:17px}body.overlay .empty p{font-size:12.5px}body.overlay .empty .orb{width:44px;height:44px;border-radius:14px}
+body.overlay .brain{width:100%;min-width:0;border-left:0;border-top:1px solid var(--line);flex:1.25;min-height:0}
+body.overlay .say{font-size:16px}
+body.overlay #capline{display:block;padding:6px 16px;min-height:0;font-size:13px}
 #capline{display:none;padding:10px 18px;font-size:14px;color:var(--tx2);border-bottom:1px solid var(--line);min-height:42px}
 
 /* replies as readable beats */
@@ -158,7 +166,6 @@ details.q{border-bottom:1px solid var(--line);padding:10px 0}details.q summary{c
 .prompter{background:var(--surface);border:1px solid var(--line);border-radius:20px;padding:34px 40px;font-size:34px;line-height:1.7;letter-spacing:-.015em;font-weight:520;max-height:calc(100vh - 230px);overflow:auto;scroll-behavior:smooth}
 .prompter .sw{border-radius:6px;transition:opacity .2s,color .2s;cursor:pointer}.prompter .sw.done{opacity:.28}.prompter .sw.next{color:var(--acc2);background:color-mix(in srgb,var(--acc) 16%,transparent)}
 .prompter p{margin:0 0 .7em}
-body.overlay .convbar{display:none}
 .brand,.logo-name,header .title{white-space:nowrap}#briefPill{max-width:260px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 
 /* clarity + performance pass */

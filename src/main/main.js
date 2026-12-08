@@ -32,7 +32,7 @@ function applyPin(st) {
     win.setAlwaysOnTop(false);
     win.setVisibleOnAllWorkspaces(false);
   }
-  win.setOpacity(Math.min(1, Math.max(0.4, Number(st.opacity) || 1)));
+  win.setOpacity(compact ? Math.min(1, Math.max(0.4, Number(st.opacity) || 1)) : 1);
 }
 
 const MAC = process.platform === 'darwin', WINOS = process.platform === 'win32';
@@ -48,7 +48,7 @@ function createWindow() {
     webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, nodeIntegration: false, sandbox: false, backgroundThrottling: false, spellcheck: false },
   });
   // Deliberately NOT content-protected: this window is visible to screen share and recordings.
-  applyPin(store.getSettings());
+  applyPin(store.getSettings()); trackCompactBounds();
   win.once('ready-to-show', () => win.show());
   win.loadFile(path.join(__dirname, '..', 'renderer', 'index.html'));
   win.webContents.setWindowOpenHandler(({ url }) => { shell.openExternal(url); return { action: 'deny' }; });
@@ -100,12 +100,24 @@ app.on('window-all-closed', () => { if (stt) stt.terminate(); app.quit(); });
 const h = (ch, fn) => ipcMain.handle(ch, async (_e, a) => { try { return { ok: true, data: await fn(a || {}) }; } catch (e) { return { ok: false, error: String(e.message || e) }; } });
 const push = (ch, p) => { if (win && !win.isDestroyed()) win.webContents.send(ch, p); };
 
-h('win:overlay', ({ on }) => {
-  if (!win) return false;
-  if (on) { savedBounds = win.getBounds(); const wa = screen.getDisplayMatching(savedBounds).workArea; win.setMinimumSize(380, 420); win.setBounds({ width: 430, height: 640, x: wa.x + wa.width - 450, y: wa.y + 40 }, true); win.setAlwaysOnTop(true, 'screen-saver'); }
-  else { win.setMinimumSize(980, 640); if (savedBounds) win.setBounds(savedBounds, true); applyPin(store.getSettings()); }
-  return true;
-});
+let compact = false, boundsTimer = null;
+const onScreen = (b) => b && screen.getAllDisplays().some((d) => { const w = d.workArea; return b.x + 80 < w.x + w.width && b.x + b.width - 80 > w.x && b.y + 20 < w.y + w.height && b.y > w.y - 20; });
+function enterCompact() {
+  if (!win || compact) return; compact = true; savedBounds = win.getBounds();
+  const wa = screen.getDisplayMatching(savedBounds).workArea, cb = store.getSettings().compactBounds;
+  const w = 460, hh = Math.min(700, wa.height - 80);
+  win.setMinimumSize(340, 400);
+  win.setBounds(onScreen(cb) ? cb : { width: w, height: hh, x: wa.x + Math.round((wa.width - w) / 2), y: wa.y + Math.round((wa.height - hh) / 2) }, true);
+  win.setAlwaysOnTop(true, 'screen-saver'); applyPin({ ...store.getSettings(), pinOnTop: true });
+}
+function leaveCompact() {
+  if (!win || !compact) return; compact = false; win.setMinimumSize(980, 640);
+  const wa = screen.getDisplayMatching(win.getBounds()).workArea;
+  win.setBounds(onScreen(savedBounds) && savedBounds.width >= 980 ? savedBounds : { width: Math.min(1240, wa.width - 60), height: Math.min(820, wa.height - 60), x: wa.x + 30, y: wa.y + 30 }, true);
+  applyPin(store.getSettings());
+}
+function trackCompactBounds() { const save = () => { if (!compact || !win || win.isDestroyed()) return; clearTimeout(boundsTimer); boundsTimer = setTimeout(() => store.setSettings({ compactBounds: win.getBounds() }), 400); }; win.on('resized', save); win.on('moved', save); }
+h('win:overlay', ({ on }) => { if (!win) return false; if (on) enterCompact(); else leaveCompact(); return true; });
 h('claude:check', () => claude.check());
 h('claude:status', () => ({ ...providers.get(), cli: !!claude.findClaude(true), canStoreKey: secrets.available() }));
 h('claude:saveKey', async ({ key }) => {
