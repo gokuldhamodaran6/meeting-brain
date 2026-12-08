@@ -140,12 +140,18 @@ html{scroll-behavior:smooth}@media (prefers-reduced-motion:reduce){*{animation:n
 <script>
 // ---- Set this once your installers are published on GitHub (Releases). Example: "yourname/meeting-brain"
 var REPO = "gokuldhamodaran6/meeting-brain";
-var base = REPO ? "https://github.com/" + REPO + "/releases/latest/download/" : "";
-if (base) {
-  var m = document.getElementById("dlMac"), w = document.getElementById("dlWin");
-  m.href = base + "Meeting-Brain-mac-arm64.dmg"; m.textContent = "Download for Mac (Apple silicon)";
-  w.href = base + "Meeting-Brain-windows-x64.exe"; w.textContent = "Download for Windows";
-}
+var MAC = "Meeting-Brain-mac-arm64.dmg", WIN = "Meeting-Brain-windows-x64.exe";
+var m = document.getElementById("dlMac"), w = document.getElementById("dlWin");
+// Safe default: a release known to have installers. Then switch to the newest release that really has them (never a half-published one).
+var FALLBACK = "https://github.com/" + REPO + "/releases/download/v2.8.2/";
+m.href = FALLBACK + MAC; w.href = FALLBACK + WIN;
+fetch("https://api.github.com/repos/" + REPO + "/releases?per_page=8").then(function (r) { return r.json(); }).then(function (list) {
+  for (var i = 0; i < list.length; i++) {
+    var rel = list[i]; if (rel.draft || rel.prerelease) continue;
+    var a = {}; (rel.assets || []).forEach(function (x) { a[x.name] = x.browser_download_url; });
+    if (a[MAC] && a[WIN]) { m.href = a[MAC]; w.href = a[WIN]; var v = document.getElementById("dlVer"); if (v) v.textContent = "Version " + rel.tag_name.replace("v", ""); return; }
+  }
+}).catch(function () {});
 var full = "It moved to the 14th. The supplier needs two more days for the parts we added.";
 var script = "Thanks everyone for joining. Today I want to cover three things: the timeline, the budget, and what we need from you.".split(" ");
 var t = 0, mx = .5, my = .4, reduce = window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches;
