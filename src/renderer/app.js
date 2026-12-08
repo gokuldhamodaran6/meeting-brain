@@ -340,7 +340,7 @@ async function endMeeting() {
   await saveNow(); shown = { ...ended, lines: ended.lines };
   let removed = false;
   if (n && n.summary) { const r = await mb.call('session:compact', { id: ended.id }).catch(() => ({ kept: true })); removed = !r.kept; }
-  session = null; status(n ? 'Saved to Memory.' : 'Saved.'); lastEnded = ended.id;
+  session = null; status(n ? 'Saved to Memory.' : 'Saved.'); lastEnded = ended.id; mb.call('update:state').then(showUpd).catch(() => {});
   await showLast(removed);
 }
 async function makeNotes() {
@@ -677,7 +677,9 @@ function showUpd(u) {
   const showBar = (u.state === 'available' && !dismissed) || busy;
   $('#updBanner').classList.toggle('hidden', !showBar);
   $('#updGo').classList.toggle('hidden', u.state !== 'available'); $('#updLater').classList.toggle('hidden', u.state !== 'available');
-  $('#updTxt').textContent = u.state === 'available' ? 'Version ' + u.version + ' is ready. You have ' + cur + '. It installs here, nothing to download by hand.' : busy ? (UPD[u.state] + (u.state === 'downloading' && u.percent != null ? ' ' + u.percent + '%' : '')) : '';
+  const idle = !running && !paused && !session; const auto = S.autoUpdate !== false;
+  if (u.state === 'available' && auto && idle) mb.call('update:install').then(showUpd).catch(() => {});
+  $('#updTxt').textContent = u.state === 'available' ? (auto && !idle ? 'Version ' + u.version + ' is ready. It installs by itself when your meeting ends.' : 'Version ' + u.version + ' is ready. You have ' + cur + '. It installs here, nothing to download by hand.') : busy ? ('Updating Meeting Brain. ' + UPD[u.state] + (u.state === 'downloading' && u.percent != null ? ' ' + u.percent + '%' : '')) : '';
 }
 const AI_CARDS = [
   { m: 'cli', t: 'Claude', d: 'Your Claude Pro or Max subscription', tag: 'Recommended' },
@@ -797,3 +799,16 @@ async function oneClick(k) {
 $('#cliGo').onclick = () => oneClick('cli'); $('#cdxGo').onclick = () => oneClick('cdx');
 $('#cliUrl').onclick = $('#cdxUrl').onclick = () => setupUrl && mb.call('setup:openAuth', { url: setupUrl }).catch((e) => status(e.message, true));
 $('#cdxNode').onclick = () => mb.call('setup:openNode');
+
+
+// ---------- automatic updates: install when idle, restart, then say what version you are on ----------
+setInterval(async () => { try { showUpd(await mb.call('update:state')); } catch {} }, 120000);
+$('#autoUpd').onchange = (e) => { saveSetting({ autoUpdate: e.target.checked }); if (e.target.checked) mb.call('update:state').then(showUpd).catch(() => {}); };
+(async () => {
+  await new Promise((r) => setTimeout(r, 2500));
+  try {
+    $('#autoUpd').checked = S.autoUpdate !== false; const info = INFO.version ? INFO : await mb.call('app:info');
+    if (info.version && S.lastVersion && S.lastVersion !== info.version) { const b = $('#updBanner'); $('#updTxt').textContent = 'Meeting Brain updated to version ' + info.version + '. You are on the newest version.'; $('#updGo').classList.add('hidden'); $('#updLater').classList.add('hidden'); b.classList.remove('hidden'); setTimeout(() => $('#updBanner').classList.add('hidden'), 12000); }
+    if (info.version && S.lastVersion !== info.version) saveSetting({ lastVersion: info.version });
+  } catch {}
+})();

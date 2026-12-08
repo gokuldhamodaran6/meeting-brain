@@ -10,6 +10,8 @@ function writeJson(n, v) { fs.writeFileSync(f(n) + '.tmp', JSON.stringify(v, nul
 
 const DEFAULTS = {
   keepTranscripts: false,
+  autoUpdate: true,
+  lastVersion: '',
   target: 'English', fastModel: 'haiku', smartModel: 'sonnet', whisper: 'small', english: 'indian-professional', level: 'medium',
   autoAnswer: true, useMemory: true, allowWeb: true, pinOnTop: true, opacity: 1, aboutMe: '', myVoice: '', replyStyle: 'natural', length: 'standard', transcribeOnly: false, activeBrief: '', textSize: 19,
   showOriginal: true, autoCompact: true, compactBounds: null, telemetry: true, instantTranslate: true, deviceId: '',
