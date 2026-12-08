@@ -20,6 +20,7 @@ const initials = (n) => { if (n === 'You') return 'Me'; const m = /^Speaker\s*(\
 function view(name) {
   document.querySelectorAll('#tabs button').forEach((b) => { b.classList.toggle('on', b.dataset.t === name); if (b.dataset.t === name) b.querySelector('.dotb')?.remove(); });
   document.querySelectorAll('section').forEach((p) => p.classList.toggle('hidden', p.id !== 'v-' + name));
+  { const t = document.querySelector(`#tabs button[data-t="${name}"] span`); if (t && $('#pageTitle')) $('#pageTitle').textContent = t.textContent; }
   if (name === 'memory') { refreshDocs(); refreshProfile(); } if (name === 'history') refreshHistory(); if (name === 'prepare') refreshBriefs();
 }
 function dot(name) { const b = document.querySelector(`#tabs button[data-t="${name}"]`); if (b && !b.classList.contains('on') && !b.querySelector('.dotb')) b.insertAdjacentHTML('beforeend', '<span class="dotb"></span>'); }
@@ -478,9 +479,31 @@ $('#scriptOpen').onclick = async () => { try { const r = await mb.call('script:o
 
 
 // ---- Account, Claude connection, data, updates ----
+async function refreshIdentity() {
+  try {
+    INFO = await mb.call('app:info'); const a = await mb.call('auth:status'); const c = await mb.call('claude:status');
+    const nm = a.signedIn ? a.email : 'Not signed in';
+    $('#acName').textContent = nm; $('#acAv').textContent = a.signedIn ? a.email[0].toUpperCase() : '•';
+    $('#acPlan').textContent = 'Free plan · v' + INFO.version; $('#acVer').textContent = 'Version ' + INFO.version;
+    const host = (() => { try { return new URL(c.baseUrl).hostname; } catch { return ''; } })();
+    const local = /^(localhost|127\.|0\.0\.0\.0|\[::1\])/.test(host);
+    $('#aiTxt').textContent = c.mode === 'openai' ? (c.model || 'Custom AI') + (local ? ' · on this computer' : ' · ' + host) : c.mode === 'anthropic' ? 'Claude · API key' : 'Claude · this computer';
+    const ck = await mb.call('claude:check'); $('#aiDot').className = 'sdot ' + (ck.ok ? 'ok' : 'bad'); $('#aiChip').title = ck.ok ? 'Connected. Click to change the AI.' : (ck.error || 'Not connected') + ' Click to fix.';
+  } catch (e) { /* identity is cosmetic */ }
+}
+
 const acMsg = (t, bad) => { $('#acMsg').textContent = t || ''; $('#acMsg').style.color = bad ? 'var(--bad, #ff7a70)' : ''; };
-const UPD = { idle: 'Updates are checked automatically.', dev: 'Updates run in the installed app.', off: 'No update server is set yet.', checking: 'Checking...', current: 'You have the latest version.', downloading: 'Downloading an update...', ready: 'An update is ready.', error: 'Could not check for updates.' };
-function showUpd(u) { $('#acUpd').textContent = (UPD[u.state] || '') + (u.version ? ' Version ' + u.version + '.' : '') + (u.note ? ' ' + u.note : ''); $('#acInstall').classList.toggle('hidden', u.state !== 'ready'); }
+const UPD = { idle: 'Updates are checked automatically.', dev: 'Updates are checked in the installed app.', checking: 'Checking...', current: 'You have the latest version.', available: 'A new version is available.', error: 'Could not check for updates. Check your internet connection.' };
+let INFO = { version: '' };
+function showUpd(u) {
+  const cur = u.current || INFO.version;
+  $('#acUpd').textContent = (UPD[u.state] || '') + (cur ? ' You are on version ' + cur + '.' : '') + (u.state === 'available' ? ' Latest: ' + u.version + '.' : '') + (u.state === 'error' && u.note ? ' (' + u.note + ')' : '');
+  $('#acInstall').classList.toggle('hidden', u.state !== 'available');
+  $('#upBadge').classList.toggle('hidden', u.state !== 'available');
+  const dismissed = sessionStorage.getItem('upd-dismissed') === u.version;
+  $('#updBanner').classList.toggle('hidden', u.state !== 'available' || dismissed);
+  if (u.state === 'available') $('#updTxt').textContent = 'Version ' + u.version + ' is available. You have ' + cur + '.';
+}
 function acPanel(m) { $('#acPanCli').classList.toggle('hidden', m !== 'cli'); $('#acPanAnth').classList.toggle('hidden', m !== 'anthropic'); $('#acPanOai').classList.toggle('hidden', m !== 'openai'); }
 async function acRefresh() {
   const c = await mb.call('claude:status');
@@ -494,7 +517,7 @@ async function acRefresh() {
   const a = await mb.call('auth:status');
   $('#acAuth').textContent = !a.configured ? 'Sign-in is not switched on yet. The app works fully without an account.' : a.signedIn ? 'Signed in as ' + a.email : 'Sign in to sync settings across your computers when that launches.';
   $('#acAuthRow').classList.toggle('hidden', !a.configured || a.signedIn); $('#acOut').classList.toggle('hidden', !a.signedIn); $('#acCodeRow').classList.add('hidden');
-  showUpd(await mb.call('update:state'));
+  showUpd(await mb.call('update:state')); refreshIdentity();
 }
 $('#openAcct').onclick = () => { $('#settings').classList.add('hidden'); $('#acct').classList.remove('hidden'); acMsg(''); acRefresh().catch((e) => acMsg(e.message, true)); };
 $('#acClose').onclick = () => $('#acct').classList.add('hidden');
@@ -509,14 +532,19 @@ $('#acVerify').onclick = async () => { try { await mb.call('auth:verify', { emai
 $('#acOut').onclick = async () => { await mb.call('auth:signOut'); acRefresh(); };
 $('#acCheck').onclick = async () => showUpd(await mb.call('update:check'));
 $('#acInstall').onclick = () => mb.call('update:install');
-mb.onUpdate((u) => { showUpd(u); if (u.state === 'ready') status('An update is ready. Open Settings, Account and data, to restart.'); });
+$('#updGo').onclick = () => mb.call('update:install');
+$('#updLater').onclick = async () => { const u = await mb.call('update:state'); sessionStorage.setItem('upd-dismissed', u.version || ''); $('#updBanner').classList.add('hidden'); };
+$('#acPlans').onclick = () => mb.call('open:url', { url: 'https://meeting-brain.pages.dev/#price' });
+const openAcct = () => { $('#settings').classList.add('hidden'); $('#acct').classList.remove('hidden'); acMsg(''); acRefresh().catch((e) => acMsg(e.message, true)); };
+$('#acctCard').onclick = openAcct; $('#aiChip').onclick = openAcct;
+mb.onUpdate((u) => showUpd(u));
 
 (async () => {
   S = await mb.call('settings:get'); newAssembler();
   $('#target').innerHTML = LANGS.map((l) => `<option>${l}</option>`).join('');
   document.querySelectorAll('[data-set]').forEach((el) => { const k = el.dataset.set, v = S[k]; if (el.type === 'checkbox') el.checked = !!v; else el.value = k === 'opacity' ? Math.round((v || 1) * 100) : v; });
   $('#myVoice').value = S.myVoice || ''; $('#scriptText').value = S.scriptText || ''; document.documentElement.style.setProperty('--ts', (S.textSize || 19) + 'px');
-  refreshBriefs();
+  refreshBriefs(); refreshIdentity(); mb.call('update:state').then(showUpd).catch(() => {});
   mb.call('stt:load', { model: S.whisper }).catch(() => {});
   const c = await mb.call('claude:check');
   status(c.ok ? 'Claude is connected through your subscription.' : c.error, !c.ok);

@@ -139,7 +139,9 @@ h('auth:signOut', () => auth.signOut());
 h('update:state', () => updater.getState());
 h('telemetry:track', ({ name, props }) => { telemetry.track(name, props); return true; });
 h('update:check', () => updater.check());
-h('update:install', () => updater.install());
+h('app:info', () => ({ version: app.getVersion(), platform: process.platform, arch: process.arch, data: app.getPath('userData') }));
+h('update:install', () => updater.install(shell));
+h('open:url', ({ url }) => { if (!/^https:\/\/(meeting-brain\.pages\.dev|github\.com\/gokuldhamodaran6\/meeting-brain)(\/|$|#|\?)/.test(String(url))) throw new Error('Blocked link'); shell.openExternal(url); return true; });
 h('settings:get', () => store.getSettings());
 h('settings:set', (p) => { const s = store.setSettings(p); if ('pinOnTop' in p || 'opacity' in p) applyPin(s); return s; });
 

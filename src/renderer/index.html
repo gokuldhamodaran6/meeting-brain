@@ -5,20 +5,26 @@
 <title>Meeting Brain</title><link rel="stylesheet" href="style.css"></head>
 <body>
 <div id="app">
-  <header class="toolbar">
-    <div class="brand"><span class="logo"></span>Meeting Brain</div>
-    <span id="live" class="pill"><span class="dot"></span><span id="liveTxt">Ready</span></span><span id="briefPill" class="pill hidden" title="Replies use this meeting brief"></span>
+  <aside class="side">
+    <div class="sidetop"><div class="brand"><span class="logo"></span>Meeting Brain</div></div>
+    <nav class="nav" id="tabs"><button data-t="prepare" class="on"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M9 3h6l5 5v11a2 2 0 0 1-2 2H9a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z"/><path d="M14 3v5h5M10 13h6M10 17h4"/></svg><span>Prepare</span></button><button data-t="live"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M6.3 6.3a8 8 0 0 0 0 11.4M17.7 6.3a8 8 0 0 1 0 11.4M3.5 3.5a12 12 0 0 0 0 17M20.5 3.5a12 12 0 0 1 0 17"/></svg><span>Live</span></button><button data-t="script"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M5 4h14v16H5z"/><path d="M9 9h6M9 13h6M9 17h3"/></svg><span>Script</span></button><button data-t="memory"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3a6 6 0 0 0-4 10.5V17h8v-3.5A6 6 0 0 0 12 3z"/><path d="M9.5 20.5h5"/></svg><span>Memory</span></button><button data-t="notes"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5h16M4 10h16M4 15h10"/><path d="M17 17l3 3"/></svg><span>Notes</span></button><button data-t="practice"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="4"/></svg><span>Practice</span></button><button data-t="history"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5M12 7v5l3 2"/></svg><span>History</span></button></nav>
     <div class="grow"></div>
-    <nav class="segmented" id="tabs">
-      <button data-t="prepare" class="on">Prepare</button><button data-t="live">Live</button><button data-t="script">Script</button><button data-t="memory">Memory</button><button data-t="notes">Notes</button><button data-t="practice">Practice</button><button data-t="history">History</button>
-    </nav>
-    <div class="grow"></div>
+    <button class="aichip" id="aiChip" title="Which AI answers for you. Click to change."><span class="sdot" id="aiDot"></span><span class="ait"><small>AI</small><b id="aiTxt">Checking...</b></span></button>
+    <button class="acctcard" id="acctCard" title="Account, plan and updates"><span class="av" id="acAv">?</span><span class="ainfo"><b id="acName">Not signed in</b><small id="acPlan">Free plan</small></span><span class="upbadge hidden" id="upBadge">Update</span></button>
+  </aside>
+  <div class="main">
+    <header class="toolbar">
+      <h1 id="pageTitle">Prepare</h1>
+      <span id="live" class="pill"><span class="dot"></span><span id="liveTxt">Ready</span></span><span id="briefPill" class="pill hidden" title="Replies use this meeting brief"></span>
+      <div class="grow"></div>
     <button class="iconbtn" id="overlayBtn" title="Compact overlay (Cmd/Ctrl+Shift+Space shows or hides the window)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="14" rx="3"/><rect x="12" y="11" width="7" height="5" rx="1.5" fill="currentColor" stroke="none"/></svg></button>
     <button class="iconbtn" id="gear" title="Settings"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></button>
-    <button class="cta" id="startBtn">Start</button>
-  </header>
+      <button class="cta" id="startBtn">Start</button>
+    </header>
   <div id="status" class="statusbar"></div>
+    <div id="updBanner" class="banner info hidden"><span id="updTxt"></span><span class="grow"></span><button class="btn sm pri" id="updGo">Download update</button><button class="btn sm" id="updLater">Later</button></div>
   <div id="interviewBanner" class="banner hidden">This call looks like a job interview, so live reply drafting is off. Notes, translation and word meanings still work, and Practice can rehearse with you.</div>
+
 
   <section id="v-prepare" class="page"><div class="wrap">
     <div class="card"><h3>Prepare for a meeting</h3><p class="sub">Tell me what the meeting is, attach files, and add updates any time. I build your briefing, and every reply during the meeting uses it.</p>
@@ -79,6 +85,7 @@
     <div class="row" style="margin-top:10px"><button class="btn" id="pMic">🎤 Speak answer</button><button class="btn pri" id="pGo">Give feedback</button></div><label class="fl">Feedback</label><div id="pFb" class="pq"></div></div></div></section>
 
   <section id="v-history" class="page hidden"><div class="wrap"><div class="card"><h3>Past meetings</h3><p class="sub">Their notes feed your memory when "Use my memory" is on.</p><div id="hist"></div></div></div></section>
+  </div>
 </div>
 
 <div id="settings" class="pop settings hidden">
@@ -102,7 +109,10 @@
 <div id="pop" class="pop hidden"></div>
 
 <div id="acct" class="modal hidden"><div class="sheet" style="max-width:560px">
-  <h2>Account and data</h2>
+  <h2>Account, plan and data</h2>
+  <div class="plancard"><div class="ph"><b>Free plan</b><span class="muted" id="acVer"></span></div>
+    <p class="muted" style="font-size:13px;margin:6px 0 10px">Everything is included while we launch. Team and company plans (a company-managed AI, admin controls, shared memory) will be listed here when they open.</p>
+    <button class="btn" id="acPlans">See plans on the website</button></div>
   <h3 style="margin:14px 0 4px;font-size:15px">Which AI to use</h3>
   <p id="acClaude" class="muted"></p>
   <div class="row"><select id="acMode" style="flex:1"><option value="cli">Claude, signed in on this computer (no key)</option><option value="anthropic">Claude with my Anthropic API key</option><option value="openai">Another AI: OpenAI, Azure, company gateway, or local</option></select></div>
@@ -119,17 +129,18 @@
     <div class="row" style="margin-top:8px"><button class="btn pri" id="oaSave">Save and test</button><button class="btn" id="oaRemove">Remove</button></div>
     <p class="muted" style="font-size:13px">Works with OpenAI, Azure OpenAI, your company's AI gateway, LiteLLM, Ollama and LM Studio. Web lookups need Claude. Your key stays in your keychain.</p>
   </div>
-  <h3 style="margin:18px 0 4px;font-size:15px">Your data</h3>
+  <h3 style="margin:18px 0 4px;font-size:15px">Where your data is saved</h3>
   <p id="acData" class="muted"></p>
-  <div class="row"><button class="btn" id="acOpen">Open data folder</button></div>
+  <p class="muted" style="font-size:13px">Briefs, memory, meeting history and settings are saved only on this computer, in this folder. API keys are stored in your computer's keychain, not in this folder. Nothing is uploaded.</p>
+  <div class="row"><button class="btn" id="acOpen">Show folder</button></div>
   <h3 style="margin:18px 0 4px;font-size:15px">Your account</h3>
   <p id="acAuth" class="muted"></p>
   <div id="acAuthRow" class="row"><input id="acEmail" type="email" placeholder="you@company.com" style="flex:1"><button class="btn" id="acSend">Email me a code</button></div>
   <div id="acCodeRow" class="row hidden"><input id="acCode" inputmode="numeric" placeholder="6-digit code" style="flex:1"><button class="btn pri" id="acVerify">Sign in</button></div>
-  <button class="btn hidden" id="acOut">Sign out</button>
+  <button class="btn hidden" id="acOut">Sign out and switch account</button>
   <h3 style="margin:18px 0 4px;font-size:15px">Updates</h3>
   <p id="acUpd" class="muted"></p>
-  <div class="row"><button class="btn" id="acCheck">Check for updates</button><button class="btn pri hidden" id="acInstall">Restart to update</button></div>
+  <div class="row"><button class="btn" id="acCheck">Check for updates</button><button class="btn pri hidden" id="acInstall">Download update</button></div>
   <p id="acMsg" class="muted" role="status"></p>
   <div class="row" style="justify-content:flex-end"><button class="btn" id="acClose">Close</button></div>
 </div></div>
