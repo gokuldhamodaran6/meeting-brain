@@ -14,6 +14,7 @@ const config = require('./config');
 const telemetry = require('./telemetry');
 const auth = require('./auth');
 const updater = require('./updater');
+const location = require('./location');
 const anthropic = require('./anthropic');
 const providers = require('./providers');
 const openai = require('./openai');
@@ -66,7 +67,7 @@ function startStt() {
 }
 
 app.whenReady().then(() => {
-  store.init(app.getPath('userData'));
+  store.init(location.resolve(app.getPath('userData')));
   secrets.init(app.getPath('userData'), require('electron').safeStorage);
   config.load(app.getPath('userData'));
   providers.init(app.getPath('userData'));
@@ -142,8 +143,12 @@ h('provider:saveOpenai', async ({ baseUrl, model, fastModel, key }) => {
   telemetry.track('ai_connected'); return providers.get();
 });
 h('provider:removeOpenai', () => { if (providers.locked()) throw new Error('Your company has set the AI for this app.'); secrets.del('openai'); providers.save({ mode: 'cli', baseUrl: '', model: '', fastModel: '' }); return providers.get(); });
-h('data:info', () => { const d = app.getPath('userData'); let bytes = 0; const walk = (p) => { for (const e of fs.readdirSync(p, { withFileTypes: true })) { const f = path.join(p, e.name); try { e.isDirectory() ? walk(f) : (bytes += fs.statSync(f).size); } catch {} } }; try { walk(d); } catch {} return { path: d, bytes }; });
-h('data:open', () => shell.openPath(app.getPath('userData')));
+h('data:info', () => { const d = location.resolve(app.getPath('userData')); let bytes = 0; const walk = (p) => { for (const e of fs.readdirSync(p, { withFileTypes: true })) { const f = path.join(p, e.name); try { e.isDirectory() ? walk(f) : (bytes += fs.statSync(f).size); } catch {} } }; try { walk(d); } catch {} return { path: d, bytes, custom: d !== app.getPath('userData'), local: app.getPath('userData') }; });
+h('data:open', () => shell.openPath(location.resolve(app.getPath('userData'))));
+h('storage:choose', async () => { const r = await dialog.showOpenDialog(win, { title: 'Choose a folder in your cloud storage (iCloud Drive, Dropbox, OneDrive, Google Drive) or any folder', properties: ['openDirectory', 'createDirectory'] }); return r.canceled ? null : r.filePaths[0]; });
+const relaunchSoon = () => setTimeout(() => { app.relaunch(); app.exit(0); }, 700);
+h('storage:use', ({ parent }) => { const r = location.use(app.getPath('userData'), parent); relaunchSoon(); return r; });
+h('storage:local', () => { const r = location.useLocal(app.getPath('userData')); relaunchSoon(); return r; });
 h('auth:status', () => auth.status());
 h('auth:sendCode', ({ email }) => auth.sendCode(email));
 h('auth:verify', async ({ email, code }) => { const s = await auth.verify(email, code); telemetry.track('signed_in'); return s; });

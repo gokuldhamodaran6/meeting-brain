@@ -230,7 +230,35 @@ document.addEventListener('click', async (e) => {
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape') { $('#pop').classList.add('hidden'); $('#settings').classList.add('hidden'); } });
 
 // ---------- session control ----------
-$('#startBtn').onclick = () => { if (running) stop(); else { $('#consentChk').checked = false; $('#consentGo').disabled = true; $('#consent').classList.remove('hidden'); } };
+const openConsent = () => { $('#consentChk').checked = false; $('#consentGo').disabled = true; $('#consent').classList.remove('hidden'); };
+let pickSel = '';
+async function openPick() {
+  const list = await mb.call('brief:list'); const cur = (brief && brief.id) || S.activeBrief || '';
+  pickSel = list.some((b) => b.id === cur) ? cur : (list[0] ? '' : '');
+  const when = (t) => t ? new Date(t).toLocaleDateString(undefined, { month: 'short', day: 'numeric' }) : '';
+  $('#pickList').innerHTML = list.map((b) => `<button class="pickrow" data-id="${b.id}"><b>${esc(b.title)}</b><small>Saved meeting · updated ${when(b.updatedAt)}</small></button>`).join('') + '<button class="pickrow" data-id="__new"><b>+ New meeting</b><small>Tell me what it is about</small></button>';
+  const choose = (id) => { pickSel = id; document.querySelectorAll('.pickrow').forEach((r) => r.classList.toggle('on', r.dataset.id === id)); $('#pickOld').classList.toggle('hidden', !id || id === '__new'); $('#pickNew').classList.toggle('hidden', id !== '__new'); $('#pickMsg').textContent = ''; if (id === '__new') $('#pickDesc').focus(); };
+  $('#pickList').onclick = (e) => { const r = e.target.closest('.pickrow'); if (r) choose(r.dataset.id); };
+  $('#pickUpd').value = ''; $('#pickDesc').value = '';
+  choose(pickSel || (list.length ? list[0].id : '__new'));
+  $('#pick').classList.remove('hidden');
+}
+$('#pickCancel').onclick = () => $('#pick').classList.add('hidden');
+$('#pickNone').onclick = async () => { $('#pick').classList.add('hidden'); brief = blank(); await saveSetting({ activeBrief: '' }); setBriefPill(); openConsent(); };
+$('#pickGo').onclick = async () => {
+  try {
+    if (pickSel === '__new') {
+      const d = $('#pickDesc').value.trim(); if (d.length < 4) { $('#pickMsg').textContent = 'Tell me in a few words what the meeting is about.'; return; }
+      brief = blank(); brief.description = d; $('#bDesc').value = d; await persistBrief(); await saveSetting({ activeBrief: brief.id });
+      mb.call('brief:generate', { id: brief.id }).then(async (b) => { brief = b; renderBrief(); }).catch(() => {});
+    } else if (pickSel) {
+      brief = await mb.call('brief:get', { id: pickSel }); await saveSetting({ activeBrief: brief.id });
+      const u = $('#pickUpd').value.trim(); if (u.length >= 4) await addUpdate(u);
+    }
+    $('#briefPick').value = brief.id || ''; renderBrief(); $('#pick').classList.add('hidden'); openConsent();
+  } catch (e) { $('#pickMsg').textContent = e.message; }
+};
+$('#startBtn').onclick = () => { if (running) stop(); else openPick().catch((e) => status(e.message, true)); };
 $('#consentChk').onchange = (e) => { $('#consentGo').disabled = !e.target.checked; };
 $('#consentNo').onclick = () => $('#consent').classList.add('hidden');
 $('#consentGo').onclick = () => { $('#consent').classList.add('hidden'); start(); };
@@ -516,7 +544,7 @@ async function acRefresh() {
   for (const id of ['acSave', 'acRemove', 'oaSave', 'oaRemove', 'acKey', 'oaUrl', 'oaModel', 'oaFast', 'oaKey']) $('#' + id).disabled = c.locked || (!c.canStoreKey && ['acSave', 'acKey', 'oaKey'].includes(id));
   $('#oaUrl').value = c.baseUrl || ''; $('#oaModel').value = c.model || ''; $('#oaFast').value = c.fastModel || ''; $('#oaKey').placeholder = c.hasOpenaiKey ? 'Key saved. Type to replace.' : 'API key';
   if (!c.canStoreKey) acMsg('This computer cannot encrypt secrets, so keys cannot be saved.', true);
-  const d = await mb.call('data:info'); $('#acData').textContent = d.path + '  (' + (d.bytes / 1048576).toFixed(1) + ' MB)';
+  const d = await mb.call('data:info'); $('#acData').textContent = (d.custom ? 'Your own cloud folder: ' : 'This computer: ') + d.path + '  (' + (d.bytes / 1048576).toFixed(1) + ' MB)'; $('#acLocal').classList.toggle('hidden', !d.custom);
   const a = await mb.call('auth:status');
   $('#acAuth').textContent = !a.configured ? 'Sign-in is not switched on yet. The app works fully without an account.' : a.signedIn ? 'Signed in as ' + a.email : 'Sign in to sync settings across your computers when that launches.';
   $('#acAuthRow').classList.toggle('hidden', !a.configured || a.signedIn); $('#acOut').classList.toggle('hidden', !a.signedIn); $('#acCodeRow').classList.add('hidden');
@@ -530,6 +558,12 @@ $('#oaRemove').onclick = async () => { try { await mb.call('provider:removeOpena
 $('#acSave').onclick = async () => { acMsg('Checking the key...'); try { await mb.call('claude:saveKey', { key: $('#acKey').value }); $('#acKey').value = ''; acMsg('Key saved and working.'); status('Claude is connected.'); acRefresh(); } catch (e) { acMsg(e.message, true); } };
 $('#acRemove').onclick = async () => { try { await mb.call('claude:removeKey'); acMsg('Key removed.'); acRefresh(); } catch (e) { acMsg(e.message, true); } };
 $('#acOpen').onclick = () => mb.call('data:open');
+$('#acMove').onclick = async () => {
+  const dir = await mb.call('storage:choose'); if (!dir) return;
+  if (!confirm('Store your meetings and memory in:\n' + dir + '/Meeting Brain Data\n\nYour data is copied there and Meeting Brain restarts. Your keys stay on this computer. Use it on one computer at a time.')) return;
+  try { const r = await mb.call('storage:use', { parent: dir }); acMsg(r.adopted ? 'Found existing Meeting Brain data there and switched to it. Restarting...' : 'Copied. Restarting...'); } catch (e) { acMsg(e.message, true); }
+};
+$('#acLocal').onclick = async () => { if (!confirm('Go back to storing everything on this computer only? The latest data is copied here and Meeting Brain restarts.')) return; try { await mb.call('storage:local'); acMsg('Restarting...'); } catch (e) { acMsg(e.message, true); } };
 $('#acSend').onclick = async () => { try { await mb.call('auth:sendCode', { email: $('#acEmail').value }); $('#acCodeRow').classList.remove('hidden'); acMsg('Code sent. Check your email.'); } catch (e) { acMsg(e.message, true); } };
 $('#acVerify').onclick = async () => { try { await mb.call('auth:verify', { email: $('#acEmail').value, code: $('#acCode').value }); acMsg('Signed in.'); acRefresh(); } catch (e) { acMsg(e.message, true); } };
 $('#acOut').onclick = async () => { await mb.call('auth:signOut'); acRefresh(); };

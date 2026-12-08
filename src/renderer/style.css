@@ -230,3 +230,8 @@ body.platform-darwin .toolbar{padding-left:20px}
 @media (max-width:980px){.side{width:72px;padding:0 8px 12px}.nav button span,.aichip .ait,.acctcard .ainfo,.sidetop .brand{display:none}.nav button{justify-content:center;padding:0}.sidetop{justify-content:center;padding:0 0 10px}}
 input[type=password],input[type=email],input[type=search],input[type=url]{background:var(--surface);border:1px solid var(--line);border-radius:var(--r2);padding:9px 12px;outline:none;width:100%}
 input[type=password]:focus,input[type=email]:focus{border-color:var(--acc);box-shadow:0 0 0 3px rgba(10,132,255,.2)}
+
+.picklist{display:flex;flex-direction:column;gap:8px;margin:12px 0;max-height:260px;overflow:auto}
+.pickrow{display:flex;flex-direction:column;align-items:flex-start;gap:2px;text-align:left;width:100%;padding:11px 14px;border:1px solid var(--line);background:var(--surface);border-radius:12px;cursor:pointer;transition:.12s}
+.pickrow small{color:var(--tx3);font-size:12px}.pickrow b{font-size:14px;font-weight:620}
+.pickrow:hover{background:var(--surface2)}.pickrow.on{border-color:var(--acc);background:rgba(10,132,255,.12);box-shadow:0 0 0 3px rgba(10,132,255,.14)}

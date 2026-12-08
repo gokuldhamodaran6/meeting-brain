@@ -133,8 +133,9 @@
   </div>
   <h3 style="margin:18px 0 4px;font-size:15px">Where your data is saved</h3>
   <p id="acData" class="muted"></p>
-  <p class="muted" style="font-size:13px">Briefs, memory, meeting history and settings are saved only on this computer, in this folder. API keys are stored in your computer's keychain, not in this folder. Nothing is uploaded.</p>
-  <div class="row"><button class="btn" id="acOpen">Show folder</button></div>
+  <p class="muted" style="font-size:13px">Briefs, memory, meeting history and settings. API keys never leave your computer's keychain. Nothing is uploaded by us.</p>
+  <div class="row"><button class="btn" id="acOpen">Show folder</button><button class="btn" id="acMove">Store in my own cloud folder…</button><button class="btn hidden" id="acLocal">Use this computer only</button></div>
+  <p class="muted" style="font-size:12.5px;margin-top:8px">Own cloud: pick a folder that iCloud Drive, Dropbox, OneDrive or Google Drive already syncs, and your data follows you to your other computers. Use it on one computer at a time. Meeting Brain Cloud, storage we host for you, is planned.</p>
   <h3 style="margin:18px 0 4px;font-size:15px">Your account</h3>
   <p id="acAuth" class="muted"></p>
   <div id="acAuthRow" class="row"><input id="acEmail" type="email" placeholder="you@company.com" style="flex:1"><button class="btn" id="acSend">Email me a code</button></div>
@@ -145,6 +146,16 @@
   <div class="row"><button class="btn" id="acCheck">Check for updates</button><button class="btn pri hidden" id="acInstall">Download update</button></div>
   <p id="acMsg" class="muted" role="status"></p>
   <div class="row" style="justify-content:flex-end"><button class="btn" id="acClose">Close</button></div>
+</div></div>
+
+<div id="pick" class="modal hidden"><div class="sheet" style="max-width:560px">
+  <h2>Which meeting is this?</h2>
+  <p>Pick a saved meeting and your brain carries on from last time, or start a new one.</p>
+  <div id="pickList" class="picklist"></div>
+  <div id="pickOld" class="hidden"><label class="fl">Anything new since last time? (optional)</label><input id="pickUpd" placeholder="e.g. CRM migration is now 90% done, blocked on one approval" style="width:100%"></div>
+  <div id="pickNew" class="hidden"><label class="fl">What is this meeting about?</label><textarea id="pickDesc" rows="3" placeholder="e.g. Weekly review with my CEO. We cover this week's numbers, risks and what I need from him." style="width:100%"></textarea></div>
+  <p id="pickMsg" class="muted" role="status"></p>
+  <div class="row" style="justify-content:space-between;margin-top:8px"><button class="btn" id="pickNone" title="Transcribe without a brief">No brief</button><span class="row"><button class="btn" id="pickCancel">Cancel</button><button class="btn pri" id="pickGo">Continue</button></span></div>
 </div></div>
 
 <div id="consent" class="modal hidden"><div class="sheet" style="max-width:520px">
