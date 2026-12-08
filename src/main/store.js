@@ -9,6 +9,7 @@ function readJson(n, d) { try { return JSON.parse(fs.readFileSync(f(n), 'utf8'))
 function writeJson(n, v) { fs.writeFileSync(f(n) + '.tmp', JSON.stringify(v, null, 1)); fs.renameSync(f(n) + '.tmp', f(n)); }
 
 const DEFAULTS = {
+  keepTranscripts: false,
   target: 'English', fastModel: 'haiku', smartModel: 'sonnet', whisper: 'small', english: 'indian-professional', level: 'medium',
   autoAnswer: true, useMemory: true, allowWeb: true, pinOnTop: true, opacity: 1, aboutMe: '', myVoice: '', replyStyle: 'natural', length: 'standard', transcribeOnly: false, activeBrief: '', textSize: 19,
   showOriginal: true, autoCompact: true, compactBounds: null, telemetry: true, instantTranslate: true, deviceId: '',
@@ -43,7 +44,7 @@ function saveSession(s) { writeJson(path.join('sessions', `${s.id}.json`), s); }
 function listSessions() {
   return fs.readdirSync(f('sessions')).filter((x) => x.endsWith('.json')).map((x) => {
     const s = readJson(path.join('sessions', x), null); if (!s) return null;
-    return { id: s.id, title: s.title || 'Meeting', startedAt: s.startedAt, lines: (s.lines || []).length, summary: (s.notes && s.notes.summary) || '' };
+    return { id: s.id, title: s.title || 'Meeting', startedAt: s.startedAt, lines: (s.lines || []).length || s.lineCount || 0, summary: (s.notes && s.notes.summary) || '', keyPoints: (s.notes && s.notes.keyPoints) || [], decisions: (s.notes && s.notes.decisions) || [], actionItems: (s.notes && s.notes.actionItems) || [], openQuestions: (s.notes && s.notes.openQuestions) || [], people: s.people || [], compacted: !!s.compacted, ended: !!s.ended };
   }).filter(Boolean).sort((a, b) => (a.startedAt < b.startedAt ? 1 : -1));
 }
 const getSession = (id) => readJson(path.join('sessions', `${String(id).replace(/[^\w-]/g, '')}.json`), null);

@@ -20,8 +20,8 @@ const initials = (n) => { if (n === 'You') return 'Me'; const m = /^Speaker\s*(\
 function view(name) {
   document.querySelectorAll('#tabs button').forEach((b) => { b.classList.toggle('on', b.dataset.t === name); if (b.dataset.t === name) b.querySelector('.dotb')?.remove(); });
   document.querySelectorAll('section').forEach((p) => p.classList.toggle('hidden', p.id !== 'v-' + name));
-  { const t = document.querySelector(`#tabs button[data-t="${name}"] span`); if (t && $('#pageTitle')) $('#pageTitle').textContent = t.textContent; }
-  if (name === 'memory') { refreshDocs(); refreshProfile(); refreshHistory(); refreshVoices(); } if (name === 'history') refreshHistory(); if (name === 'prepare') refreshBriefs();
+  { const t = document.querySelector(`#tabs button[data-t="${name}"] span`); if ($('#pageTitle')) $('#pageTitle').textContent = t ? t.textContent : (name === 'notes' ? 'Summary' : name); }
+  if (name === 'memory') { refreshDocs(); refreshProfile(); refreshHistory(); refreshVoices(); } if (name === 'prepare') refreshBriefs(); if (name === 'live') showLast();
 }
 function dot(name) { const b = document.querySelector(`#tabs button[data-t="${name}"]`); if (b && !b.classList.contains('on') && !b.querySelector('.dotb')) b.insertAdjacentHTML('beforeend', '<span class="dotb"></span>'); }
 function popAt(x, y, html, w = 300) {
@@ -183,6 +183,7 @@ mb.onDelta(({ reqId, text }) => {
   deltaRaf = requestAnimationFrame(() => {
     deltaRaf = 0;
     for (const [id, t] of pendingDelta) {
+      const ab = document.querySelector(`[data-askreq="${id}"] .am-text`); if (ab) { ab.innerHTML = esc(t).replace(/\n/g, '<br>'); const m = $('#askMsgs'); m.scrollTop = m.scrollHeight; continue; }
       const c = document.querySelector(`.reply[data-req="${id}"] .beats.stream`); if (!c) continue;
       const bs = beatsFromPartial(t); if (!bs.length) continue;
       c.innerHTML = bs.map((b) => `<p class="beat">${esc(b)}</p>`).join(''); c.previousElementSibling.textContent = 'SAY THIS';
@@ -235,23 +236,35 @@ document.addEventListener('keydown', (e) => { if (e.key === 'Escape') { $('#pop'
 // ---------- session control ----------
 const openConsent = () => { $('#consentChk').checked = false; $('#consentGo').disabled = true; $('#consent').classList.remove('hidden'); };
 let pickSel = '';
+const whenLbl = (w) => { if (!w) return 'No time set'; const d = new Date(w); return isNaN(d) ? 'No time set' : dateLbl(d) + ', ' + timeLbl(d); };
+function sortBriefs(list) {
+  const t0 = new Date(); t0.setHours(0, 0, 0, 0); const g = (b) => (b.when && Date.parse(b.when) >= t0 ? 0 : b.when ? 2 : 1);
+  return [...list].sort((a, b) => g(a) - g(b) || (g(a) === 0 ? Date.parse(a.when) - Date.parse(b.when) : g(a) === 2 ? Date.parse(b.when) - Date.parse(a.when) : (b.updatedAt || '') > (a.updatedAt || '') ? 1 : -1));
+}
+const metaLbl = (b) => `${whenLbl(b.when)}${b.files ? ` · ${b.files} document${b.files > 1 ? 's' : ''}` : ''}${b.ready ? ' · briefing ready' : ''}`;
 async function openPick() {
-  const list = await mb.call('brief:list'); const cur = (brief && brief.id) || S.activeBrief || '';
-  pickSel = list.some((b) => b.id === cur) ? cur : (list[0] ? '' : '');
-  const when = (t) => t ? new Date(t).toLocaleDateString(undefined, { month: 'short', day: 'numeric' }) : '';
-  $('#pickList').innerHTML = list.map((b) => `<button class="pickrow" data-id="${b.id}"><b>${esc(b.title)}</b><small>Saved meeting · updated ${when(b.updatedAt)}</small></button>`).join('') + '<button class="pickrow" data-id="__new"><b>+ Create a new meeting</b><small>Give it a name</small></button><button class="pickrow" data-id="__quick"><b>Quick meeting</b><small>No name, no preparation. Saved by date.</small></button>';
-  const choose = (id) => { pickSel = id; document.querySelectorAll('.pickrow').forEach((r) => r.classList.toggle('on', r.dataset.id === id)); $('#pickOld').classList.toggle('hidden', !id || id === '__new'); $('#pickNew').classList.toggle('hidden', id !== '__new'); $('#pickOld').classList.toggle('hidden', !id || id === '__new' || id === '__quick'); $('#pickPrep').classList.toggle('hidden', id !== '__new'); $('#pickMsg').textContent = ''; if (id === '__new') $('#pickName').focus(); };
-  $('#pickList').onclick = (e) => { const r = e.target.closest('.pickrow'); if (r) choose(r.dataset.id); };
-  $('#pickUpd').value = ''; $('#pickDesc').value = ''; $('#pickName').value = '';
-  choose(pickSel || (list.length ? list[0].id : '__new'));
+  const list = sortBriefs(await mb.call('brief:list')); pickSel = '';
+  $('#pickList').innerHTML = list.map((b) => `<button class="pickrow" data-id="${b.id}"><b>${esc(b.title)}</b><small>${esc(metaLbl(b))}</small></button>`).join('') + '<button class="pickrow" data-id="__new"><b>+ New meeting</b><small>Give it a name</small></button><button class="pickrow" data-id="__quick"><b>Quick meeting</b><small>Start now, no name needed</small></button>';
+  $('#pickNew').classList.add('hidden'); $('#pickGo').style.display = 'none'; $('#pickMsg').textContent = ''; $('#pickUpd').value = ''; $('#pickDesc').value = ''; $('#pickName').value = '';
   $('#pick').classList.remove('hidden');
 }
+$('#pickList').onclick = (e) => {
+  const r = e.target.closest('.pickrow'); if (!r) return; const id = r.dataset.id;
+  document.querySelectorAll('.pickrow').forEach((x) => x.classList.toggle('on', x === r));
+  if (id === '__new') { pickSel = '__new'; $('#pickNew').classList.remove('hidden'); $('#pickGo').style.display = ''; $('#pickName').focus(); return; }
+  pickSel = id; $('#pickGo').onclick();
+};
 $('#pickCancel').onclick = () => $('#pick').classList.add('hidden');
+$('#bStartThis').onclick = async () => {
+  if (running) return; if ($('#bName').value.trim().length < 2) { $('#bMsg').textContent = 'Give the meeting a name first.'; $('#bName').focus(); return; }
+  try { await persistBrief(); await saveSetting({ activeBrief: brief.id }); setBriefPill(); openConsent(); } catch (e) { $('#bMsg').textContent = e.message; }
+};
 $('#bSkip').onclick = () => { if (running) return; $('#startBtn').click(); };
 $('#pickPrep').onclick = async () => {
   const n = $('#pickName').value.trim(); if (n.length < 2) { $('#pickMsg').textContent = 'Give the meeting a name.'; return; }
   const d = $('#pickDesc').value.trim(); brief = blank(); brief.name = n; brief.description = d || n; $('#bName').value = n; $('#bDesc').value = d; await persistBrief(); await saveSetting({ activeBrief: brief.id }); $('#briefPick').value = brief.id || ''; renderBrief(); $('#pick').classList.add('hidden'); view('prepare');
 };
+$('#pickName').onkeydown = (e) => { if (e.key === 'Enter') $('#pickGo').onclick(); };
 $('#pickNone').onclick = async () => { $('#pick').classList.add('hidden'); brief = blank(); await saveSetting({ activeBrief: '' }); setBriefPill(); openConsent(); };
 $('#pickGo').onclick = async () => {
   try {
@@ -290,7 +303,7 @@ async function start(resume) {
     if (sys) { const c = new Capture('Them', sys, onSegment); await c.start(); captures.push(c); }
     const m = new Capture('You', mic, onSegment); await m.start(); captures.push(m);
     if (!(resume && session)) session = { id: 's' + Date.now(), title: (brief && (brief.name || (brief.generated && brief.generated.title))) || 'Meeting ' + new Date().toLocaleString(), startedAt: new Date().toISOString(), lines: [], briefId: brief && brief.id };
-    if (!(resume && session)) { lines = []; seq = 0; interview = false; $('#interviewBanner').classList.add('hidden'); } renderAll(); view('live'); paused = false; $('#endBtn').classList.add('hidden');
+    if (!(resume && session)) { lines = []; seq = 0; interview = false; $('#interviewBanner').classList.add('hidden'); } renderAll(); $('#lastBar').classList.add('hidden'); shown = null; view('live'); paused = false; $('#endBtn').classList.add('hidden');
     running = true; setLive(true); if (S.autoCompact !== false) setCompact(true); status(sttReady ? 'Listening…' : 'Loading the speech model (first run downloads it once)…', false, true);
     saveTimer = setInterval(autosave, 20000);
   } catch (e) { status('Could not start: ' + e.message, true); captures.forEach((c) => c.stop()); captures = []; }
@@ -309,15 +322,26 @@ async function stop(mode) {
   }
   await endMeeting();
 }
+async function saveNow() {
+  if (!session) return; session.lines = lines.map((l) => ({ id: l.id, who: nameOf(l), text: l.text, fixed: l.fixed, lang: l.lang, translation: l.translation, terms: l.terms, t: l.t }));
+  await mb.call('session:save', session).catch(() => {});
+}
 async function endMeeting() {
   paused = false; $('#endBtn').classList.add('hidden'); $('#startBtn').textContent = 'Start';
   await setCompact(false);
-  await new Promise((r) => setTimeout(r, 1500)); if (assembler) assembler.flushAll(); await new Promise((r) => setTimeout(r, 2500)); autosave();
+  await new Promise((r) => setTimeout(r, 1500)); if (assembler) assembler.flushAll(); await new Promise((r) => setTimeout(r, 2500)); await saveNow();
   // The meeting is over: the next Start is a new meeting, so the old name does not stay selected.
   const doneBrief = brief; brief = blank(); await saveSetting({ activeBrief: '' }); setBriefPill(); $('#briefPick').value = ''; renderBrief();
-  if (lines.length >= 2) { view('notes'); await makeNotes(); }
-  if (session) { session.ended = true; session.briefId = session.briefId || (doneBrief && doneBrief.id); autosave(); }
-  session = null; status('');
+  const ended = session; session = null; if (!ended) { status(''); return; }
+  ended.ended = true; ended.briefId = ended.briefId || (doneBrief && doneBrief.id); ended.endedAt = new Date().toISOString();
+  view('live'); $('#lastBar').classList.remove('hidden'); $('#lastBar').innerHTML = '<span class="hint">Saving this meeting to Memory and writing the summary…</span>';
+  session = ended; let n = null;
+  if (lines.length >= 2) n = await makeNotes(); // stores the summary on the session
+  await saveNow(); shown = { ...ended, lines: ended.lines };
+  let removed = false;
+  if (n && n.summary) { const r = await mb.call('session:compact', { id: ended.id }).catch(() => ({ kept: true })); removed = !r.kept; }
+  session = null; status(n ? 'Saved to Memory.' : 'Saved.'); lastEnded = ended.id;
+  await showLast(removed);
 }
 async function makeNotes() {
   if (!lines.length) { $('#notes').innerHTML = '<p class="hint">Nothing transcribed yet.</p>'; return; }
@@ -325,20 +349,20 @@ async function makeNotes() {
   try {
     const n = await mb.call('brain:notes', { lines: lines.map((l) => ({ who: nameOf(l), text: l.text, fixed: l.fixed })) });
     if (session) { session.notes = n; session.title = n.title || session.title; session.endedAt = new Date().toISOString(); autosave(); }
-    renderNotes(n);
+    renderNotes(n); return n;
   } catch (e) { $('#notes').innerHTML = `<p class="hint">Could not write notes: ${esc(e.message)}</p>`; }
 }
-function renderNotes(n) {
+function renderNotes(n, meta) {
   const ul = (a) => (a && a.length ? `<ul>${a.map((x) => `<li>${esc(typeof x === 'string' ? x : x.who ? `${x.who}: ${x.what} ${x.when || ''}` : x.term ? `${x.term}: ${x.meaning}` : JSON.stringify(x))}</li>`).join('')}</ul>` : '<p class="hint">None</p>');
-  $('#notes').innerHTML = `<h3 style="margin:8px 0">${esc(n.title)}</h3><p>${esc(n.summary)}</p><h4>Key points</h4>${ul(n.keyPoints)}<h4>Decisions</h4>${ul(n.decisions)}<h4>Action items</h4>${ul(n.actionItems)}<h4>Open questions</h4>${ul(n.openQuestions)}<h4>New words</h4>${ul(n.newWords)}`;
+  $('#notes').innerHTML = `<h3 style="margin:8px 0 2px">${esc(n.title)}</h3>${meta ? `<p class="hint" style="margin:0 0 8px">${meta}</p>` : ''}<p>${esc(n.summary)}</p><h4>Key points</h4>${ul(n.keyPoints)}<h4>Decisions</h4>${ul(n.decisions)}<h4>Action items</h4>${ul(n.actionItems)}<h4>Open questions</h4>${ul(n.openQuestions)}<h4>New words</h4>${ul(n.newWords)}`;
 }
 $('#notesBtn').onclick = makeNotes;
 $('#copyNotes').onclick = async () => { const t = $('#notes').innerText.trim(); if (!t) return status('No notes yet.', true); await navigator.clipboard.writeText(t); status('Notes copied. Paste them anywhere.'); };
 $('#followBtn').onclick = async () => {
-  const out = $('#followOut'); if (!session || !session.id) return status('Open or finish a meeting first.', true);
+  const cur = shown || session; const out = $('#followOut'); if (!cur || !cur.id) return status('Open or finish a meeting first.', true);
   out.classList.remove('hidden'); out.innerHTML = '<p class="hint">Writing your follow-up…</p>';
-  try { await mb.call('session:save', session).catch(() => {}); const r = await mb.call('email:followup', { sessionId: session.id });
-    out.innerHTML = `<label class="fl">Subject</label><input id="fuSub" value="${esc(r.subject || ('Follow-up: ' + (session.title || '')))}" style="width:100%"><label class="fl">Email</label><textarea id="fuBody" rows="12" style="width:100%">${esc(r.body)}</textarea><div class="row" style="margin-top:8px"><button class="btn pri" id="fuCopy">Copy email</button><button class="btn" id="fuMail">Open in my mail app</button><span class="hint">Fill in any [check: …] parts before sending.</span></div>`;
+  try { const r = await mb.call('email:followup', { sessionId: cur.id });
+    out.innerHTML = `<label class="fl">Subject</label><input id="fuSub" value="${esc(r.subject || ('Follow-up: ' + (cur.title || '')))}" style="width:100%"><label class="fl">Email</label><textarea id="fuBody" rows="12" style="width:100%">${esc(r.body)}</textarea><div class="row" style="margin-top:8px"><button class="btn pri" id="fuCopy">Copy email</button><button class="btn" id="fuMail">Open in my mail app</button><span class="hint">Fill in any [check: …] parts before sending.</span></div>`;
     $('#fuCopy').onclick = async () => { await navigator.clipboard.writeText($('#fuSub').value + '\n\n' + $('#fuBody').value); status('Email copied.'); };
     $('#fuMail').onclick = () => mb.call('open:url', { url: 'mailto:?subject=' + encodeURIComponent($('#fuSub').value) + '&body=' + encodeURIComponent($('#fuBody').value) });
   } catch (e) { out.innerHTML = `<p class="hint">${esc(e.message)}</p>`; }
@@ -399,68 +423,100 @@ $('#linkSave').onclick = async () => { try { status('Reading link…', false, tr
 $('#pasteSave').onclick = async () => { try { await mb.call('kb:addText', { name: $('#pasteName').value.trim() || 'Pasted note', text: $('#pasteText').value }); $('#pasteText').value = ''; $('#pasteName').value = ''; status('Saved. Press "Rebuild from my documents".'); refreshDocs(); } catch (e) { status(e.message, true); } };
 $('#myVoice').onchange = (e) => saveSetting({ myVoice: e.target.value });
 
-// ---------- practice (rehearsal only) ----------
-const lockPractice = () => { if (running) { status('Practice is for rehearsal. Stop the live session first.', true); return true; } return false; };
-$('#pAsk').onclick = async () => {
-  if (lockPractice()) return; const role = $('#pRole').value.trim() || 'a general interview'; const reqId = 'p' + Date.now(); $('#pQ').textContent = '…';
-  const off = mb.onDelta((d) => { if (d.reqId === reqId) $('#pQ').textContent = d.text; });
-  try { const q = await mb.call('brain:practice', { mode: 'ask', role, history: practiceHistory, reqId }); $('#pQ').textContent = q; practiceHistory.push(q); } catch (e) { $('#pQ').textContent = e.message; } off();
-};
-$('#pGo').onclick = async () => {
-  if (lockPractice()) return; const q = $('#pQ').textContent, a = $('#pAns').value.trim(); if (!q || !a) return; const reqId = 'f' + Date.now(); $('#pFb').textContent = '…';
-  const off = mb.onDelta((d) => { if (d.reqId === reqId) $('#pFb').textContent = d.text; });
-  try { $('#pFb').textContent = await mb.call('brain:practice', { mode: 'feedback', role: $('#pRole').value, question: q, answerText: a, reqId }); } catch (e) { $('#pFb').textContent = e.message; } off();
-};
-$('#pMic').onclick = async () => {
-  if (lockPractice()) return;
-  if (!practiceRec) { try { const c = new Capture('practice', await openMic(), () => {}); c.chunks = []; await c.start(); practiceRec = c; $('#pMic').textContent = '⏹ Stop'; } catch (e) { status(e.message, true); } return; }
-  const c = practiceRec; practiceRec = null; $('#pMic').textContent = '🎤 Speak answer'; const ch = c.chunks; c.stop();
-  const n = ch.reduce((s, x) => s + x.length, 0), all = new Float32Array(n); let o = 0; for (const x of ch) { all.set(x, o); o += x.length; }
-  status('Transcribing your answer…', false, true);
-  try { const { text } = await mb.call('stt:transcribe', { audio: all, model: S.whisper }); $('#pAns').value = ($('#pAns').value + ' ' + text).trim(); status(''); } catch (e) { status(e.message, true); }
-};
-
-// ---------- history ----------
-let histCache = [];
-function drawHistory() {
-  const q = ($('#histQ').value || '').toLowerCase().trim(); const h = histCache.filter((s) => !q || (s.title + ' ' + new Date(s.startedAt).toLocaleString(undefined, { month: 'long', year: 'numeric' })).toLowerCase().includes(q));
-  if (!h.length) { $('#hist').innerHTML = `<p class="hint">${histCache.length ? 'No meeting matches.' : 'Past meetings appear here.'}</p>`; return; }
-  const byMonth = new Map();
-  for (const s of h.sort((a, b) => (a.startedAt < b.startedAt ? 1 : -1))) { const d = new Date(s.startedAt); const mk = d.toLocaleString(undefined, { month: 'long', year: 'numeric' }); const dk = d.toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' }); if (!byMonth.has(mk)) byMonth.set(mk, new Map()); const days = byMonth.get(mk); if (!days.has(dk)) days.set(dk, []); days.get(dk).push(s); }
-  $('#hist').innerHTML = [...byMonth].map(([m, days]) => `<div class="hmonth"><h4>${esc(m)} <small>${[...days.values()].reduce((n, a) => n + a.length, 0)} meetings</small></h4>${[...days].map(([d, list]) => `<div class="hday"><span class="hdlabel">${esc(d)}</span>${list.map((s) => `<div class="hist"><span><b>${esc(s.title)}</b><br><small class="hint">${esc(new Date(s.startedAt).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' }))} · ${s.lines} lines</small></span><span class="row"><button class="btn sm" data-open="${s.id}">Open</button><button class="btn sm" data-exp="${s.id}">Export</button><button class="btn sm" data-del="${s.id}">Delete</button></span></div>`).join('')}</div>`).join('')}</div>`).join('');
+// ---------- memory: every meeting, kept as a summary ----------
+let histCache = [], shown = null, backTo = 'memory', lastEnded = null;
+const dateLbl = (t) => new Date(t).toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short' });
+const timeLbl = (t) => new Date(t).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
+const li = (a, n) => (a || []).slice(0, n).map((x) => `<li>${esc(typeof x === 'string' ? x : x.who ? `${x.who}: ${x.what}` : x.term ? `${x.term}: ${x.meaning}` : '')}</li>`).join('');
+function meetCard(s) {
+  const kp = li(s.keyPoints, 3), ac = li(s.actionItems, 3);
+  return `<div class="mcard" data-open="${s.id}"><div class="mc-h"><b>${esc(s.title)}</b><small>${dateLbl(s.startedAt)} · ${timeLbl(s.startedAt)}${s.people && s.people.length ? ' · ' + esc(s.people.slice(0, 3).join(', ')) : ''}</small></div>
+    <p class="mc-s">${esc(s.summary || (s.ended === false ? 'Not finished.' : 'No summary was written for this meeting.'))}</p>
+    ${kp ? `<div class="mc-l"><h5>Key points</h5><ul>${kp}</ul></div>` : ''}${ac ? `<div class="mc-l"><h5>Actions</h5><ul>${ac}</ul></div>` : ''}
+    <div class="mc-b"><button class="btn sm" data-open="${s.id}">Open</button><button class="btn sm" data-ask="${s.id}">Ask about it</button><button class="btn sm" data-exp="${s.id}">Export</button><button class="btn sm" data-del="${s.id}">Delete</button></div></div>`;
 }
-let askBusy = false;
-async function askAll() {
-  const q = $('#askAll').value.trim(); if (q.length < 3 || askBusy) return; askBusy = true; const out = $('#askAllOut'); out.classList.remove('hidden'); out.innerHTML = '<p class="hint">Searching your meetings…</p>'; const reqId = 'ask' + Date.now(); askReq = reqId;
-  try { const r = await mb.call('brain:ask', { question: q, reqId }); out.innerHTML = `<div class="answer">${esc(r.text).replace(/\n/g, '<br>')}</div><p class="hint">From ${esc(r.recall || 'your meetings')}.</p>`; }
-  catch (e) { out.innerHTML = `<p class="hint">${esc(e.message)}</p>`; } askBusy = false;
+function drawToday() {
+  const el = $('#todayBody'); if (!el) return; const today = new Date().toDateString();
+  const t = histCache.filter((x) => new Date(x.startedAt).toDateString() === today);
+  el.innerHTML = t.length ? `<p class="sub">${t.length} meeting${t.length > 1 ? 's' : ''} today. Press <b>Prepare me for tomorrow</b> for the important points and what to get ready.</p><div class="mgrid">${t.map(meetCard).join('')}</div>` : '<p class="hint">No meetings today yet. When you finish one, its summary appears here.</p>';
 }
-let askReq = null;
-$('#askAllGo').onclick = askAll; $('#askAll').onkeydown = (e) => { if (e.key === 'Enter') askAll(); };
+function drawTimeline() {
+  const el = $('#timeline'); if (!el) return;
+  const q = (($('#memQ') && $('#memQ').value) || '').toLowerCase().trim();
+  const h = histCache.filter((x) => !q || `${x.title} ${x.summary} ${(x.people || []).join(' ')} ${(x.keyPoints || []).join(' ')} ${new Date(x.startedAt).toLocaleString(undefined, { month: 'long', year: 'numeric' })}`.toLowerCase().includes(q));
+  if (!h.length) { el.innerHTML = `<p class="hint">${histCache.length ? 'No meeting matches.' : 'Every meeting you take appears here by year, month and day.'}</p>`; return; }
+  const yrs = new Map();
+  for (const x of [...h].sort((a, b) => (a.startedAt < b.startedAt ? 1 : -1))) { const d = new Date(x.startedAt); const y = String(d.getFullYear()), m = d.toLocaleString(undefined, { month: 'long' }); if (!yrs.has(y)) yrs.set(y, new Map()); const ms = yrs.get(y); if (!ms.has(m)) ms.set(m, []); ms.get(m).push(x); }
+  const first = yrs.keys().next().value;
+  el.innerHTML = [...yrs].map(([y, ms]) => `<details class="tly" ${y === first || q ? 'open' : ''}><summary><b>${y}</b> <small>${[...ms.values()].reduce((n, a) => n + a.length, 0)} meetings</small></summary>${[...ms].map(([m, list]) => `<div class="tlm"><h4>${m} <small>${list.length}</small></h4><div class="mgrid">${list.map(meetCard).join('')}</div></div>`).join('')}</details>`).join('');
+}
+async function refreshHistory() { histCache = await mb.call('session:list'); drawToday(); drawTimeline(); }
+$('#memQ').oninput = drawTimeline;
+$('#memErase').onclick = async () => {
+  if (!histCache.length) return; if (!confirm('Erase ALL ' + histCache.length + ' saved meetings from your storage? This cannot be undone.')) return;
+  if (prompt('Type ERASE to confirm.') !== 'ERASE') return; try { await mb.call('session:deleteAll', { confirm: 'ERASE' }); status('All meetings erased.'); refreshHistory(); } catch (e) { status(e.message, true); }
+};
+async function memClick(e) {
+  const b = e.target.closest('[data-open],[data-ask],[data-exp],[data-del]'); if (!b) return; const d = b.dataset;
+  if (d.exp) return mb.call('session:export', { id: d.exp }).catch((er) => status(er.message, true));
+  if (d.del) { if (confirm('Delete this meeting from your memory? This cannot be undone.')) { await mb.call('session:delete', { id: d.del }); refreshHistory(); } return; }
+  if (d.ask) { const x = histCache.find((m) => m.id === d.ask); return openAsk(x ? `Tell me the important points and actions from "${x.title}" on ${dateLbl(x.startedAt)}.` : ''); }
+  if (d.open) openSummary(d.open, 'memory');
+}
+$('#timeline').onclick = memClick; $('#todayBody').onclick = memClick;
+async function openSummary(id, from) {
+  const x = await mb.call('session:get', { id }); if (!x) return status('That meeting is no longer there.', true);
+  shown = x; backTo = from || 'memory'; renderSummary(x); view('notes');
+}
+function renderSummary(x) {
+  const n = x.notes || {}; const t = new Date(x.startedAt);
+  const hasTx = (x.lines || []).length;
+  $('#dlTx').classList.toggle('hidden', !hasTx); $('#notesBtn').classList.toggle('hidden', !!n.summary || !hasTx);
+  if (!n.summary) { $('#notes').innerHTML = `<h3 style="margin:8px 0">${esc(x.title || 'Meeting')}</h3><p class="hint">${hasTx ? 'No summary yet. Press Make summary now.' : 'No summary was written for this meeting.'}</p>`; return; }
+  renderNotes(n, `${t.toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })} · ${timeLbl(x.startedAt)}${x.people && x.people.length ? ' · ' + esc(x.people.join(', ')) : ''}${x.compacted ? ' · summary kept, transcript removed to save space' : ''}`);
+}
+$('#doneBtn').onclick = () => view(backTo);
+$('#dlTx').onclick = () => {
+  const src = shown && (shown.lines || []).length ? shown.lines : lines.map((l) => ({ who: nameOf(l), text: l.fixed || l.text, t: l.t }));
+  const txt = (shown && shown.title ? shown.title + '\n\n' : '') + src.map((l) => `${l.who || ''}: ${l.text}`).join('\n');
+  const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([txt], { type: 'text/plain' })); a.download = ((shown && shown.title) || 'meeting').replace(/[^\w\- ]+/g, '').trim() + ' transcript.txt'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+};
 async function refreshVoices() {
   const el = $('#voiceList'); if (!el) return; const v = await mb.call('speaker:voices').catch(() => []);
   el.innerHTML = v.length ? v.map((x) => `<div class="tle"><span class="avatar c1" style="width:30px;height:30px;font-size:12px">${esc(initials(x.name))}</span><span><b>${esc(x.name)}</b></span><button class="btn sm" data-forget="${esc(x.name)}">Forget</button></div>`).join('') : '<p class="hint">No voices saved yet.</p>';
 }
 $('#voiceList').onclick = async (e) => { const n = e.target.dataset && e.target.dataset.forget; if (n && confirm('Forget the voice of ' + n + '?')) { await mb.call('speaker:forget', { name: n }); refreshVoices(); } };
-function drawTimeline() {
-  const el = $('#timeline'); if (!el) return; if (!histCache.length) { el.innerHTML = '<p class="hint">Every meeting you take appears here by year, month and day.</p>'; return; }
-  const yrs = new Map();
-  for (const s of [...histCache].sort((a, b) => (a.startedAt < b.startedAt ? 1 : -1))) { const d = new Date(s.startedAt); const y = String(d.getFullYear()), m = d.toLocaleString(undefined, { month: 'long' }); if (!yrs.has(y)) yrs.set(y, new Map()); const ms = yrs.get(y); if (!ms.has(m)) ms.set(m, []); ms.get(m).push(s); }
-  el.innerHTML = [...yrs].map(([y, ms]) => `<details class="tly" open><summary><b>${y}</b> <small>${[...ms.values()].reduce((n, a) => n + a.length, 0)} meetings</small></summary>${[...ms].map(([m, list]) => `<div class="tlm"><h4>${m} <small>${list.length}</small></h4>${list.map((s) => `<div class="tle"><span class="tld">${new Date(s.startedAt).toLocaleDateString(undefined, { day: 'numeric', weekday: 'short' })}</span><span><b>${esc(s.title)}</b>${s.summary ? `<br><small class="hint">${esc(s.summary.slice(0, 140))}</small>` : ''}</span><button class="btn sm" data-open="${s.id}">Open</button></div>`).join('')}</div>`).join('')}</details>`).join('');
+
+// ---------- ask panel (right side, like Otter) ----------
+let askBusy = false, askSeq = 0;
+function drawChips() {
+  const live = running || lines.length; const c = live ? ['Summarise so far', 'What did I miss?', 'What was decided?', 'Any action items?', 'What did we cover last time?'] : ['What happened today?', 'Important points today', 'Prepare me for tomorrow', 'What did we do last week?', 'Open action items'];
+  $('#askChips').innerHTML = c.map((x) => `<button class="chip2" data-q="${esc(x)}">${esc(x)}</button>`).join('');
 }
-async function refreshHistory() { histCache = await mb.call('session:list'); drawHistory(); drawTimeline(); }
-$('#histQ').oninput = drawHistory;
-$('#histErase').onclick = async () => {
-  if (!histCache.length) return; if (!confirm('Erase ALL ' + histCache.length + ' saved meetings and transcripts from your storage? This cannot be undone.')) return;
-  if (prompt('Type ERASE to confirm.') !== 'ERASE') return; try { await mb.call('session:deleteAll', { confirm: 'ERASE' }); status('All meetings erased.'); refreshHistory(); } catch (e) { status(e.message, true); }
-};
-$('#timeline').onclick = (e) => { if (e.target.dataset && e.target.dataset.open) $('#hist').onclick(e); };
-$('#hist').onclick = async (e) => {
-  const d = e.target.dataset; if (!d) return;
-  if (d.open) { const s = await mb.call('session:get', { id: d.open }); if (!s || running) return; spkCount = 0; lines = (s.lines || []).map((l, i) => ({ ...l, id: i + 1, stream: l.who === 'You' ? 'mic' : 'sys', spk: null, analyzed: true, ts: Date.parse(l.t) || 0 })); seq = lines.length; renderAll(); if (s.notes) { renderNotes(s.notes); view('notes'); } }
-  if (d.exp) await mb.call('session:export', { id: d.exp }).catch((er) => status(er.message, true));
-  if (d.del && confirm('Delete this meeting and its transcript from this computer?')) { await mb.call('session:delete', { id: d.del }); refreshHistory(); }
-};
+function openAsk(q) { $('#askPanel').classList.remove('hidden'); document.body.classList.add('asking'); drawChips(); if (q) { $('#askIn').value = q; askSend(); } else $('#askIn').focus(); }
+function closeAsk() { $('#askPanel').classList.add('hidden'); document.body.classList.remove('asking'); }
+async function askSend() {
+  const q = $('#askIn').value.trim(); if (q.length < 3 || askBusy) return; askBusy = true; $('#askIn').value = ''; $('#askIn').style.height = '';
+  const id = 'ask' + (++askSeq) + '_' + Date.now(); const box = $('#askMsgs'); box.querySelector('.ap-empty')?.remove();
+  box.insertAdjacentHTML('beforeend', `<div class="am me">${esc(q)}</div><div class="am bot" data-askreq="${id}"><div class="am-found"></div><div class="am-text"><span class="hint">Looking through your meetings…</span></div></div>`);
+  const el = box.lastElementChild, tx = el.querySelector('.am-text'); box.scrollTop = box.scrollHeight;
+  const sid = session && session.id;
+  mb.call('brain:find', { question: q, sessionId: sid }).then((f) => {
+    if (!f.meetings.length) return;
+    el.querySelector('.am-found').innerHTML = `<div class="found-h">From ${esc(f.label)}</div>` + f.meetings.slice(0, 4).map((m) => `<button class="fm" data-open="${m.id}"><b>${esc(m.title)}</b><small>${dateLbl(m.startedAt)}</small><span>${esc((m.summary || '').slice(0, 200))}</span></button>`).join(''); box.scrollTop = box.scrollHeight;
+  }).catch(() => {});
+  try { const r = await mb.call('brain:ask', { question: q, reqId: id, sessionId: sid, lines: lines.slice(-500).map((l) => ({ who: nameOf(l), text: l.text, fixed: l.fixed })) }); tx.innerHTML = esc(r.text).replace(/\n/g, '<br>'); }
+  catch (e) { tx.innerHTML = `<span class="hint">${esc(e.message)}</span>`; }
+  askBusy = false; box.scrollTop = box.scrollHeight;
+}
+$('#askBtn').onclick = () => ($('#askPanel').classList.contains('hidden') ? openAsk() : closeAsk());
+$('#askClose').onclick = closeAsk; $('#askSend').onclick = askSend;
+$('#askIn').onkeydown = (e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); askSend(); } };
+$('#askIn').oninput = (e) => { e.target.style.height = 'auto'; e.target.style.height = Math.min(120, e.target.scrollHeight) + 'px'; };
+$('#askChips').onclick = (e) => { const q = e.target.dataset.q; if (q) openAsk(q); };
+$('#askMsgs').onclick = (e) => { const b = e.target.closest('[data-open]'); if (b) openSummary(b.dataset.open, 'memory'); };
+$('#prepTomorrow').onclick = () => openAsk('Prepare me for tomorrow: from today\'s meetings, list the important points, open action items and what I should get ready.');
+document.addEventListener('keydown', (e) => { if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); $('#askBtn').click(); } });
 
 // ---------- settings ----------
 async function saveSetting(p) { S = await mb.call('settings:set', p); if ('whisper' in p) mb.call('stt:load', { model: S.whisper }).catch(() => {}); }
@@ -489,15 +545,29 @@ const blank = () => ({ id: '', description: '', files: [], updates: [], generate
 async function refreshBriefs(keep) {
   const list = await mb.call('brief:list'); const sel = $('#briefPick');
   sel.innerHTML = '<option value="">New meeting…</option>' + list.map((b) => `<option value="${b.id}">${esc(b.title)}</option>`).join('');
-  const id = keep || (brief && brief.id) || S.activeBrief || '';
+  let id = keep || (brief && brief.id) || S.activeBrief || '';
+  if (!id && !brief) { const nx = sortBriefs(list)[0]; if (nx && nx.when && Date.parse(nx.when) >= Date.now() - 864e5) id = nx.id; }
   if (id && list.some((b) => b.id === id)) { sel.value = id; if (!brief || brief.id !== id) brief = await mb.call('brief:get', { id }); } else if (!brief) brief = blank();
-  renderBrief();
+  briefListCache = list; renderBriefList(); renderBrief();
 }
+let briefListCache = [];
+function renderBriefList() {
+  const el = $('#briefList'); if (!el) return; const cur = brief && brief.id;
+  const rows = sortBriefs(briefListCache).map((b) => `<button class="brow ${b.id === cur ? 'on' : ''}" data-id="${b.id}"><b>${esc(b.title)}</b><small>${esc(metaLbl(b))}</small></button>`);
+  if (!cur) rows.unshift(`<button class="brow on" data-id=""><b>${esc((brief && brief.name) || 'New meeting')}</b><small>Not saved yet</small></button>`);
+  el.innerHTML = rows.join('') || '<p class="hint" style="padding:10px">No meetings planned yet.</p>';
+}
+$('#briefList').onclick = async (e) => {
+  const r = e.target.closest('.brow'); if (!r) return; const id = r.dataset.id; if (!id) return;
+  brief = await mb.call('brief:get', { id }); await saveSetting({ activeBrief: brief.id }); $('#bMsg').textContent = ''; renderBriefList(); renderBrief();
+};
 function setBriefPill() { const p = $('#briefPill'); const on = brief && brief.id && S.activeBrief === brief.id; p.classList.toggle('hidden', !on); if (on) p.textContent = 'Brief: ' + ((brief.generated && brief.generated.title) || 'meeting'); }
 async function persistBrief() {
-  brief.name = $('#bName').value.trim(); brief.description = $('#bDesc').value || brief.name; const saved = await mb.call('brief:save', { brief }); brief = saved; return saved;
+  brief.name = $('#bName').value.trim(); brief.when = $('#bWhen').value || ''; brief.description = $('#bDesc').value || brief.name; const saved = await mb.call('brief:save', { brief }); brief = saved; await refreshListOnly(); return saved;
 }
+async function refreshListOnly() { briefListCache = await mb.call('brief:list'); $('#briefPick').value = brief.id || ''; renderBriefList(); }
 function renderBrief() {
+  $('#bWhen').value = brief.when || ''; $('#pdTitle').textContent = brief.name || 'New meeting'; $('#bDel').classList.toggle('hidden', !brief.id);
   $('#bName').value = brief.name || ''; $('#bDesc').value = (brief.description && brief.description !== brief.name) ? brief.description : '';
   $('#bFileList').innerHTML = (brief.files || []).map((f, i) => `<span class="fchip">${esc(f.name)}<button data-rmf="${i}" title="Remove">×</button></span>`).join('');
   $('#bUpdList').innerHTML = (brief.updates || []).map((u, i) => `<li><span>${esc(u.text)}</span><button data-rmu="${i}" title="Remove">×</button></li>`).join('');
@@ -516,23 +586,24 @@ function renderBrief() {
     ${(g.gaps || []).length ? `<div class="card"><h3>Make it stronger</h3><p class="sub">Tap one, type the fact in the updates box, and press Update my brief.</p><div class="miss">${g.gaps.map((x) => `<button class="mchip" data-gap="${esc(x)}">+ ${esc(x)}</button>`).join('')}</div></div>` : ''}`;
 }
 $('#briefPick').onchange = async (e) => { brief = e.target.value ? await mb.call('brief:get', { id: e.target.value }) : blank(); renderBrief(); if (brief.id) { await saveSetting({ activeBrief: brief.id }); setBriefPill(); } };
-$('#bNew').onclick = () => { brief = blank(); $('#briefPick').value = ''; renderBrief(); $('#bDesc').focus(); };
+$('#bNew').onclick = () => { brief = blank(); $('#briefPick').value = ''; $('#bMsg').textContent = ''; renderBriefList(); renderBrief(); $('#bName').focus(); };
 $('#bDel').onclick = async () => { if (brief && brief.id && confirm('Delete this meeting brief?')) { await mb.call('brief:delete', { id: brief.id }); brief = null; S = await mb.call('settings:get'); refreshBriefs(); } };
+['#bName', '#bWhen'].forEach((k) => { $(k).oninput = $(k).onchange = () => { $('#pdTitle').textContent = $('#bName').value.trim() || 'New meeting'; clearTimeout(briefTimer); briefTimer = setTimeout(() => brief && $('#bName').value.trim().length >= 2 && persistBrief().catch(() => {}), 900); }; });
 $('#bDesc').oninput = () => { clearTimeout(briefTimer); briefTimer = setTimeout(() => brief && persistBrief().catch(() => {}), 900); };
 $('#bFiles').onclick = async () => {
-  try { if (!brief.id || !(brief.description || $('#bDesc').value)) { brief.description = $('#bDesc').value || 'Meeting'; await persistBrief(); }
-    const r = await mb.call('brief:addFiles', { id: brief.id }); brief = r.brief; renderBrief(); if (r.errors.length) status(r.errors.join(' | '), true); else status('Files attached. Press "Prepare my brief".'); } catch (e) { status(e.message, true); }
+  try { if (!brief.id) { if ($('#bName').value.trim().length < 2) { $('#bMsg').textContent = 'Give the meeting a name first.'; $('#bName').focus(); return; } await persistBrief(); }
+    const r = await mb.call('brief:addFiles', { id: brief.id }); brief = r.brief; renderBrief(); if (r.errors.length) status(r.errors.join(' | '), true); else status('Documents attached. Press Build my briefing.'); } catch (e) { status(e.message, true); }
 };
-async function addUpdate(text) { text = (text || '').trim(); if (text.length < 4) return; brief.updates = [...(brief.updates || []), { text, at: new Date().toISOString() }]; brief.description = $('#bDesc').value || brief.description || 'Meeting'; brief = await mb.call('brief:save', { brief }); renderBrief(); }
+async function addUpdate(text) { text = (text || '').trim(); if (text.length < 4) return; brief.updates = [...(brief.updates || []), { text, at: new Date().toISOString() }]; if ($('#bName').value.trim().length < 2) { $('#bMsg').textContent = 'Give the meeting a name first.'; $('#bName').focus(); return; } brief.name = $('#bName').value.trim(); brief.when = $('#bWhen').value || ''; brief.description = $('#bDesc').value || brief.description || brief.name; brief = await mb.call('brief:save', { brief }); renderBrief(); }
 $('#bUpdAdd').onclick = async () => { await addUpdate($('#bUpd').value); $('#bUpd').value = ''; };
 $('#bUpd').onkeydown = async (e) => { if (e.key === 'Enter') { await addUpdate($('#bUpd').value); $('#bUpd').value = ''; } };
 $('#bUpdList').onclick = async (e) => { const i = e.target.dataset.rmu; if (i != null) { brief.updates.splice(+i, 1); brief = await mb.call('brief:save', { brief }); renderBrief(); } };
 $('#bFileList').onclick = async (e) => { const i = e.target.dataset.rmf; if (i != null) { brief.files.splice(+i, 1); brief = await mb.call('brief:save', { brief }); renderBrief(); } };
 $('#briefOut').onclick = (e) => { const g = e.target.dataset.gap; if (g) { $('#bUpd').value = g.replace(/^(add|share|include)\s+/i, '') + ': '; $('#bUpd').focus(); window.scrollTo(0, 0); $('#v-prepare').scrollTop = 0; } };
 $('#bGen').onclick = async () => {
-  if (!($('#bDesc').value || '').trim() && !(brief.files || []).length) { $('#bMsg').textContent = 'Tell me what the meeting is first.'; return; }
+  if ($('#bName').value.trim().length < 2) { $('#bMsg').textContent = 'Give the meeting a name first.'; $('#bName').focus(); return; }
   $('#bGen').disabled = true; $('#bMsg').textContent = 'Reading your files and building the brief…';
-  try { await persistBrief(); brief = await mb.call('brief:generate', { id: brief.id }); await saveSetting({ activeBrief: brief.id }); $('#bMsg').textContent = 'Ready. Press Start when the meeting begins and every reply will use this.'; await refreshBriefs(brief.id); }
+  try { await persistBrief(); brief = await mb.call('brief:generate', { id: brief.id }); await saveSetting({ activeBrief: brief.id }); $('#bMsg').textContent = 'Briefing ready. Press Start this meeting when it begins and every answer will use it.'; await refreshBriefs(brief.id); }
   catch (e) { $('#bMsg').textContent = e.message; }
   $('#bGen').disabled = false;
 };
@@ -681,7 +752,7 @@ mb.onUpdate((u) => showUpd(u));
   S = await mb.call('settings:get'); newAssembler();
   $('#target').innerHTML = LANGS.map((l) => `<option>${l}</option>`).join('');
   document.querySelectorAll('[data-set]').forEach((el) => { const k = el.dataset.set, v = S[k]; if (el.type === 'checkbox') el.checked = !!v; else el.value = k === 'opacity' ? Math.round((v || 1) * 100) : v; });
-  $('#myVoice').value = S.myVoice || ''; $('#scriptText').value = S.scriptText || ''; document.documentElement.style.setProperty('--ts', (S.textSize || 19) + 'px');
+  $('#keepTx').checked = !!S.keepTranscripts; $('#myVoice').value = S.myVoice || ''; $('#scriptText').value = S.scriptText || ''; document.documentElement.style.setProperty('--ts', (S.textSize || 19) + 'px');
   $('#opSlider').value = Math.round((S.opacity || 1) * 100); refreshBriefs(); refreshIdentity(); mb.call('update:state').then(showUpd).catch(() => {});
   mb.call('stt:load', { model: S.whisper }).catch(() => {});
   const c = await mb.call('claude:check');
@@ -689,3 +760,23 @@ mb.onUpdate((u) => showUpd(u));
   const p = await mb.call('profile:get'); const docs = await mb.call('kb:list');
   if (!S.onboarded && !p.card && !docs.length && !(S.aboutMe || '').trim()) $('#onboard').classList.remove('hidden');
 })();
+
+
+// ---------- the last meeting stays on Live until a new one starts ----------
+async function showLast(removed) {
+  const bar = $('#lastBar'); if (!bar) return;
+  if (running || paused) { bar.classList.add('hidden'); return; }
+  const l = await mb.call('session:list').catch(() => []); const m = l.find((x) => x.summary || x.lines || x.ended);
+  if (!m) { bar.classList.add('hidden'); return; }
+  const kp = li(m.keyPoints, 3), ac = li(m.actionItems, 3); const hasTx = lines.length > 0;
+  bar.innerHTML = `<div class="lb-h"><div><span class="lb-k">LAST MEETING</span><b>${esc(m.title)}</b><small>${dateLbl(m.startedAt)} · ${timeLbl(m.startedAt)}</small></div><div class="row"><button class="btn sm pri" data-lopen="${m.id}">Open summary</button><button class="btn sm" data-lask="${m.id}">Ask about it</button>${hasTx ? '<button class="btn sm" id="lbDl">Download transcript</button>' : ''}</div></div>
+    ${m.summary ? `<p class="lb-s">${esc(m.summary)}</p>` : ''}${kp ? `<div class="lb-c"><div><h5>Key points</h5><ul>${kp}</ul></div>${ac ? `<div><h5>Actions</h5><ul>${ac}</ul></div>` : ''}</div>` : ''}
+    <p class="hint lb-f">Saved in Memory for life as a summary${m.compacted || removed ? ', and the full transcript was removed from storage to keep it small' : ''}. ${hasTx ? 'The transcript below stays here until you start a new meeting.' : ''} Press <b>Start</b> for a new meeting.</p>`;
+  bar.classList.remove('hidden');
+}
+$('#lastBar').onclick = (e) => {
+  const o = e.target.closest('[data-lopen]'); if (o) return openSummary(o.dataset.lopen, 'live');
+  const a = e.target.closest('[data-lask]'); if (a) return openAsk('Tell me the important points and action items from my last meeting.');
+  if (e.target.id === 'lbDl') { shown = shown || null; $('#dlTx').onclick(); }
+};
+$('#keepTx').onchange = (e) => saveSetting({ keepTranscripts: e.target.checked });

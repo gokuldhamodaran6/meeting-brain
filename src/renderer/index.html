@@ -7,7 +7,7 @@
 <div id="app">
   <aside class="side">
     <div class="sidetop"><div class="brand"><span class="logo"></span>Meeting Brain</div></div>
-    <nav class="nav" id="tabs"><button data-t="prepare" class="on"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M9 3h6l5 5v11a2 2 0 0 1-2 2H9a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z"/><path d="M14 3v5h5M10 13h6M10 17h4"/></svg><span>Prepare</span></button><button data-t="live"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M6.3 6.3a8 8 0 0 0 0 11.4M17.7 6.3a8 8 0 0 1 0 11.4M3.5 3.5a12 12 0 0 0 0 17M20.5 3.5a12 12 0 0 1 0 17"/></svg><span>Live</span></button><button data-t="script"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M5 4h14v16H5z"/><path d="M9 9h6M9 13h6M9 17h3"/></svg><span>Script</span></button><button data-t="memory"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3a6 6 0 0 0-4 10.5V17h8v-3.5A6 6 0 0 0 12 3z"/><path d="M9.5 20.5h5"/></svg><span>Memory</span></button><button data-t="notes"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5h16M4 10h16M4 15h10"/><path d="M17 17l3 3"/></svg><span>Notes</span></button><button data-t="practice"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="4"/></svg><span>Practice</span></button><button data-t="history"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5M12 7v5l3 2"/></svg><span>History</span></button></nav>
+    <nav class="nav" id="tabs"><button data-t="prepare" class="on"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M9 3h6l5 5v11a2 2 0 0 1-2 2H9a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z"/><path d="M14 3v5h5M10 13h6M10 17h4"/></svg><span>Prepare</span></button><button data-t="live"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M6.3 6.3a8 8 0 0 0 0 11.4M17.7 6.3a8 8 0 0 1 0 11.4M3.5 3.5a12 12 0 0 0 0 17M20.5 3.5a12 12 0 0 1 0 17"/></svg><span>Live</span></button><button data-t="script"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M5 4h14v16H5z"/><path d="M9 9h6M9 13h6M9 17h3"/></svg><span>Script</span></button><button data-t="memory"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3a6 6 0 0 0-4 10.5V17h8v-3.5A6 6 0 0 0 12 3z"/><path d="M9.5 20.5h5"/></svg><span>Memory</span></button></nav>
     <div class="grow"></div>
     <button class="aichip" id="aiChip" title="Which AI answers for you. Click to change."><span class="sdot" id="aiDot"></span><span class="ait"><small>AI</small><b id="aiTxt">Checking...</b></span></button>
     <button class="acctcard" id="acctCard" title="Account, plan and updates"><span class="av" id="acAv">?</span><span class="ainfo"><b id="acName">Not signed in</b><small id="acPlan">Free plan</small></span><span class="upbadge hidden" id="upBadge">Update</span></button>
@@ -19,6 +19,7 @@
       <div class="grow"></div>
       <label class="opwrap" title="Window opacity"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M12 3s6 6.5 6 11a6 6 0 0 1-12 0c0-4.5 6-11 6-11z"/></svg><input type="range" id="opSlider" min="40" max="100" step="5" value="100"></label>
     <button class="iconbtn" id="overlayBtn" title="Small window / full window (Cmd/Ctrl+Shift+Space shows or hides the window)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="14" rx="3"/><rect x="12" y="11" width="7" height="5" rx="1.5" fill="currentColor" stroke="none"/></svg></button>
+    <button class="btn askbtn" id="askBtn" title="Ask your brain about any meeting (Ctrl or Cmd + K)"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l1.8 4.7L18.5 9.5l-4.7 1.8L12 16l-1.8-4.7L5.5 9.5l4.7-1.8z"/><path d="M19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8z"/></svg>Ask</button>
     <button class="iconbtn" id="gear" title="Settings"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></button>
       <button class="btn hidden" id="endBtn">End meeting</button>
       <button class="cta" id="startBtn">Start</button>
@@ -26,20 +27,26 @@
   <div id="status" class="statusbar"></div>
     <div id="updBanner" class="banner info hidden"><span id="updTxt"></span><span class="grow"></span><button class="btn sm pri" id="updGo">Update now</button><button class="btn sm" id="updLater">Later</button></div>
   <div id="soloHint" class="banner info hidden">I only hear you so far. Live replies appear when the <b>other person</b> asks a question, so I need their audio too. On a real call, allow Screen and System Audio so I can hear them. Testing alone? Type a question in the Ask box instead.</div>
-  <div id="interviewBanner" class="banner hidden">This call looks like a job interview, so live reply drafting is off. Notes, translation and word meanings still work, and Practice can rehearse with you.</div>
+  <div id="interviewBanner" class="banner hidden">This call looks like a job interview, so live reply drafting is off. Notes, translation and word meanings still work, and Prepare can plan with you.</div>
 
 
   <section id="v-prepare" class="page"><div class="wrap">
-    <div class="card"><h3>Prepare for a meeting</h3><p class="sub">Three quick steps, all optional except step 1. Your brain uses this in every reply. In a hurry? Press <b>Skip and start</b> at the bottom.</p>
-      <div class="pstep"><span class="pnum">1</span><div class="pbody"><b>Which meeting?</b><small class="muted">Pick a saved meeting to continue it, or start a new one.</small>
-        <div class="row" style="margin-top:8px"><select id="briefPick" style="max-width:340px"></select><button class="btn sm" id="bNew">New meeting</button><button class="btn sm" id="bDel">Delete</button></div>
-        <input id="bName" placeholder="Meeting name, e.g. Weekly review with CEO" style="margin-top:8px;width:100%"><textarea id="bDesc" rows="2" style="margin-top:8px" placeholder="What is it about? (optional)"></textarea></div></div>
-      <div class="pstep"><span class="pnum">2</span><div class="pbody"><b>Add what you have <em class="opt">optional</em></b><small class="muted">Reports, spreadsheets, notes or decks (PDF). I read them so answers use your real numbers.</small>
-        <div class="row" style="margin-top:8px"><button class="btn" id="bFiles">Attach files</button><span id="bFileList" class="row"></span></div></div></div>
-      <div class="pstep"><span class="pnum">3</span><div class="pbody"><b>Anything new since last time? <em class="opt">optional</em></b><small class="muted">One line each. These go straight into the briefing.</small>
-        <div class="row" style="flex-wrap:nowrap;margin-top:8px"><input id="bUpd" placeholder="e.g. CRM migration is 70% done, blocked on data mapping until Friday"><button class="btn" id="bUpdAdd">Add</button></div>
-        <ul id="bUpdList" class="ulist"></ul></div></div>
-      <div class="row" style="margin-top:16px"><button class="btn pri" id="bGen">Build my briefing</button><button class="btn" id="bSkip">Skip and start</button><span class="hint" id="bMsg"></span></div></div>
+    <div class="prep">
+      <div class="plist"><div class="plist-h"><b>Your meetings</b><button class="btn sm pri" id="bNew">+ New meeting</button></div><div id="briefList" class="blist"></div></div>
+      <div class="pdetail card">
+        <select id="briefPick" class="hidden"></select>
+        <div class="pd-h"><div><h3 id="pdTitle">New meeting</h3><p class="sub" style="margin:2px 0 0">Plan it here. Add the documents and updates for this meeting. Your brain prepares a briefing from them.</p></div><button class="btn sm" id="bDel">Delete</button></div>
+        <div class="pstep"><span class="pnum">1</span><div class="pbody"><b>Name and time</b>
+          <div class="row" style="margin-top:8px;flex-wrap:nowrap"><input id="bName" placeholder="Meeting name, e.g. Weekly review with CEO" style="flex:1"><input id="bWhen" type="datetime-local" title="When is it? (optional)" style="width:210px"></div>
+          <textarea id="bDesc" rows="2" style="margin-top:8px" placeholder="What is it about? (optional)"></textarea></div></div>
+        <div class="pstep"><span class="pnum">2</span><div class="pbody"><b>Documents for this meeting <em class="opt">optional</em></b><small class="muted">Reports, spreadsheets, notes, decks (PDF). They belong to this meeting only, and I read them so answers use your real numbers.</small>
+          <div class="row" style="margin-top:8px"><button class="btn" id="bFiles">Attach documents</button><span id="bFileList" class="row"></span></div></div></div>
+        <div class="pstep"><span class="pnum">3</span><div class="pbody"><b>Latest updates <em class="opt">optional</em></b><small class="muted">One line each. They go straight into the briefing.</small>
+          <div class="row" style="flex-wrap:nowrap;margin-top:8px"><input id="bUpd" placeholder="e.g. CRM migration is 70% done, blocked on data mapping until Friday"><button class="btn" id="bUpdAdd">Add</button></div>
+          <ul id="bUpdList" class="ulist"></ul></div></div>
+        <div class="row" style="margin-top:14px"><button class="btn pri" id="bGen">Build my briefing</button><button class="btn" id="bStartThis">Start this meeting</button><button class="btn hidden" id="bSkip">Skip and start</button><span class="hint" id="bMsg"></span></div>
+      </div>
+    </div>
     <div id="briefOut"></div>
   </div></section>
 
@@ -53,6 +60,7 @@
   <section id="v-live" class="view hidden">
     <div class="conv">
       <div class="convbar"><span class="hint" id="convInfo"></span><span class="grow"></span><button class="btn sm" id="copyTx">Copy transcript</button></div>
+      <div id="lastBar" class="lastbar hidden"></div>
       <div id="capline"></div>
       <div id="transcript"><div class="empty"><div class="orb"></div><h2>Your second brain for meetings</h2><p>Press <b>Start</b>. Everyone's voice is transcribed live with who is speaking, translated, and when someone asks you something your reply appears on the right, in your voice and from your own experience.</p><p style="font-size:12px;margin-top:14px">Use headphones so your microphone does not pick up the other side.</p></div></div>
       <div id="ghosts" style="padding:0 22px 6px"></div>
@@ -66,11 +74,12 @@
   </section>
 
   <section id="v-memory" class="page hidden"><div class="wrap">
-    <div class="card"><h3>Ask all my meetings</h3><p class="sub">Any question, any time span. “What did we agree with Dana about pricing?” “What did I promise last month?” “Everything about the CRM project.”</p>
-      <div class="row" style="flex-wrap:nowrap"><input id="askAll" placeholder="Ask about any meeting you have taken…"><button class="btn pri" id="askAllGo">Ask</button></div>
-      <div id="askAllOut" class="askout hidden"></div></div>
+    <div class="card"><div class="row" style="justify-content:space-between"><h3>Today</h3><button class="btn sm pri" id="prepTomorrow">Prepare me for tomorrow</button></div><div id="todayBody"></div></div>
+    <div class="card"><div class="row" style="justify-content:space-between;margin-bottom:6px"><h3>Every meeting you have taken</h3><button class="btn sm" id="memErase">Erase all…</button></div>
+      <p class="sub">Kept for life. After each meeting I keep the summary, key points, decisions and action items, so storage stays small and you can recall any day in seconds, even years later. Press <b>Ask</b> (top right) to ask about any of them.</p>
+      <input id="memQ" placeholder="Search by name, topic, person or month" style="width:100%;margin-bottom:10px"><div id="timeline"></div></div>
     <div class="card"><h3>Voices I recognise</h3><p class="sub">In a meeting, click a speaker's name and type who it is. Next time, I will name that voice on my own. Voiceprints stay on your computer.</p><div id="voiceList"></div></div>
-    <div class="card"><h3>Every meeting, by year, month and day</h3><p class="sub">Kept for life. Ask your brain about any of them, even months later.</p><div id="timeline"></div></div>
+    
     <div class="card"><h3>Your brain card</h3><p class="sub">What the app knows about you. Every reply is written from this, so it sounds like you and never invents your experience.</p>
       <div id="brainCard" class="brain-card"></div>
       <div class="row" style="margin-top:12px"><button class="btn pri" id="teachBtn">Teach your brain</button><button class="btn" id="rebuildBtn">Rebuild from my documents</button><span class="hint" id="profAt"></span></div></div>
@@ -85,7 +94,7 @@
     <div class="card"><h3>Long-term memory</h3><p class="hint" id="usage"></p><div class="row" style="margin-top:10px"><button class="btn" id="compactBtn">Shrink old meetings now</button></div></div>
   </div></section>
 
-  <section id="v-notes" class="page hidden"><div class="wrap"><div class="card"><div class="row" style="justify-content:space-between"><h3>Meeting notes</h3><span class="row"><button class="btn" id="followBtn">Draft follow-up email</button><button class="btn" id="copyNotes">Copy notes</button><button class="btn" id="notesBtn">Make notes now</button></span></div><div id="followOut" class="askout hidden"></div><div id="notes" class="notes"><p class="hint">Notes are written automatically when you stop.</p></div></div></div></section>
+  <section id="v-notes" class="page hidden"><div class="wrap"><div class="card"><div class="row" style="justify-content:space-between"><h3>Meeting summary</h3><span class="row"><button class="btn pri" id="followBtn">Draft follow-up email</button><button class="btn" id="copyNotes">Copy</button><button class="btn hidden" id="dlTx">Download transcript</button><button class="btn hidden" id="notesBtn">Make summary now</button><button class="btn" id="doneBtn">Done</button></span></div><div id="followOut" class="askout hidden"></div><div id="notes" class="notes"><p class="hint">The summary is written automatically when a meeting ends.</p></div></div></div></section>
 
   <section id="v-practice" class="page hidden"><div class="wrap"><div class="card"><h3>Practice</h3><p class="sub">Rehearse a presentation, a hard conversation or an interview against your own background. Rehearsal only, so it is off during a live call.</p>
     <input id="pRole" placeholder="What are you practising? e.g. Quarterly business review with the CEO">
@@ -95,6 +104,12 @@
 
   <section id="v-history" class="page hidden"><div class="wrap"><div class="card"><h3>Past meetings</h3><p class="sub">Every meeting is kept for life on your storage, by month and day. Ask your brain about any of them, even months later: "what did we discuss with the CEO 30 days ago?" Delete any meeting, or erase everything, whenever you want.</p><div class="row" style="margin-bottom:10px"><input id="histQ" placeholder="Search meetings by name or month" style="flex:1"><button class="btn sm" id="histErase">Erase all…</button></div><div id="hist"></div></div></div></section>
   </div>
+  <aside id="askPanel" class="askpanel hidden">
+    <div class="ap-h"><div><b>Ask your brain</b><small>Any meeting, any day. Also during a meeting.</small></div><button class="iconbtn" id="askClose" title="Close">×</button></div>
+    <div id="askChips" class="ap-chips"></div>
+    <div id="askMsgs" class="ap-msgs"><p class="hint ap-empty" style="padding:6px 4px">Ask things like “what happened today?”, “what did we agree with Dana last month?” or “prepare me for tomorrow”.</p></div>
+    <div class="ap-in"><textarea id="askIn" rows="1" placeholder="Ask about any meeting…"></textarea><button class="btn pri" id="askSend">Ask</button></div>
+  </aside>
 </div>
 
 <div id="settings" class="pop settings hidden">
@@ -163,6 +178,8 @@
     <div class="row" style="margin-top:8px"><button class="btn pri" id="oaSave">Save and test</button><button class="btn" id="oaRemove">Remove</button></div>
     <p class="muted" style="font-size:13px">Works with OpenAI, Azure OpenAI, your company's AI gateway, LiteLLM, Ollama and LM Studio. Web lookups need Claude. Your key stays in your keychain.</p>
   </div>
+  <h3 style="margin:18px 0 4px;font-size:15px">Meeting memory</h3>
+  <label class="row" style="gap:8px;align-items:flex-start"><input type="checkbox" id="keepTx" style="margin-top:3px"><span>Also keep full transcripts <small class="muted" style="display:block">Off (recommended): after each meeting only the summary, key points, decisions and actions are kept for life. This saves a lot of space and recall stays fast.</small></span></label>
   <h3 style="margin:18px 0 4px;font-size:15px">Email extension (Chrome)</h3>
   <p class="muted" style="font-size:13px">Write and revise emails in Gmail or Outlook on the web using your brain. Install the extension, then paste this code into it once. The code only works on this computer.</p>
   <div class="cmd"><code id="bridgeCode">...</code><button class="btn sm" data-copy="bridgeCode">Copy</button></div>
@@ -185,13 +202,13 @@
 </div></div>
 
 <div id="pick" class="modal hidden"><div class="sheet" style="max-width:560px">
-  <h2>Is this a saved meeting or a new one?</h2>
-  <p>Pick a saved meeting to carry on from last time, create a new one with a name, or just start a quick meeting.</p>
+  <h2>Which meeting?</h2>
+  <p>Click a meeting to start it. Its documents and briefing are already there.</p>
   <div id="pickList" class="picklist"></div>
-  <div id="pickOld" class="hidden"><label class="fl">Anything new since last time? (optional)</label><input id="pickUpd" placeholder="e.g. CRM migration is now 90% done, blocked on one approval" style="width:100%"></div>
+  <div id="pickOld" class="hidden" style="display:none"><label class="fl">Anything new since last time? (optional)</label><input id="pickUpd" placeholder="e.g. CRM migration is now 90% done, blocked on one approval" style="width:100%"></div>
   <div id="pickNew" class="hidden"><label class="fl">Meeting name</label><input id="pickName" placeholder="e.g. Weekly review with CEO" style="width:100%"><label class="fl">What is it about? (optional)</label><textarea id="pickDesc" rows="2" placeholder="A line or two helps the brain prepare" style="width:100%"></textarea></div>
   <p id="pickMsg" class="muted" role="status"></p>
-  <div class="row" style="justify-content:space-between;margin-top:8px"><button class="btn" id="pickNone" title="Start now and transcribe without preparing">Skip preparation</button><span class="row"><button class="btn" id="pickCancel">Cancel</button><button class="btn hidden" id="pickPrep">Prepare in detail first</button><button class="btn pri" id="pickGo">Start meeting</button></span></div>
+  <div class="row" style="justify-content:space-between;margin-top:8px"><button class="btn" id="pickNone" style="display:none">Quick meeting</button><span class="row"><button class="btn" id="pickCancel">Cancel</button><button class="btn hidden" id="pickPrep" style="display:none">x</button><button class="btn pri" id="pickGo">Start meeting</button></span></div>
 </div></div>
 
 <div id="endAsk" class="modal hidden"><div class="sheet" style="max-width:460px">

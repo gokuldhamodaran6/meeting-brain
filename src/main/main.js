@@ -188,9 +188,9 @@ h('stt:transcribe', ({ audio, model, language, embed, instant }) => new Promise(
 h('interview:check', ({ lines }) => looksLikeInterview(lines));
 h('brain:analyze', ({ text, ctx }) => brain.analyze(text, ctx));
 h('script:open', async () => { const r = await dialog.showOpenDialog(win, { properties: ['openFile'], filters: [{ name: 'Script', extensions: ['txt', 'md', 'docx', 'pdf'] }] }); if (r.canceled) return null; return await ingest.readFile(r.filePaths[0]); });
-h('brief:list', () => store.getBriefs().map((b) => ({ id: b.id, title: b.name || (b.generated && b.generated.title) || (b.description || 'New meeting').slice(0, 60), updatedAt: b.updatedAt })));
+h('brief:list', () => store.getBriefs().map((b) => ({ id: b.id, when: b.when || '', files: (b.files || []).length, ready: !!b.generated, title: b.name || (b.generated && b.generated.title) || (b.description || 'New meeting').slice(0, 60), updatedAt: b.updatedAt })));
 h('brief:get', ({ id }) => store.getBrief(id));
-h('brief:save', ({ brief }) => { const b = { id: brief.id || 'b' + Date.now().toString(36), createdAt: brief.createdAt || new Date().toISOString(), name: String(brief.name || '').slice(0, 80), description: String(brief.description || '').slice(0, 6000), files: brief.files || [], updates: brief.updates || [], generated: brief.generated || null, generatedAt: brief.generatedAt || null }; return store.saveBrief(b); });
+h('brief:save', ({ brief }) => { const b = { id: brief.id || 'b' + Date.now().toString(36), createdAt: brief.createdAt || new Date().toISOString(), name: String(brief.name || '').slice(0, 80), when: brief.when || '', description: String(brief.description || '').slice(0, 6000), files: brief.files || [], updates: brief.updates || [], generated: brief.generated || null, generatedAt: brief.generatedAt || null }; return store.saveBrief(b); });
 h('brief:addFiles', async ({ id }) => {
   const b = store.getBrief(id); if (!b) throw new Error('Save the meeting description first.');
   const r = await dialog.showOpenDialog(win, { properties: ['openFile', 'multiSelections'], filters: [{ name: 'Documents and data', extensions: ['pdf', 'docx', 'xlsx', 'xls', 'csv', 'txt', 'md', 'html'] }] });
@@ -204,7 +204,16 @@ h('brief:delete', ({ id }) => { store.deleteBrief(id); if (store.getSettings().a
 h('profile:get', () => store.getProfile());
 h('profile:build', () => brain.buildProfile());
 h('profile:addFact', ({ text }) => { if (!text || text.trim().length < 5) throw new Error('Write the fact in a full sentence.'); return store.addFact(text); });
-h('brain:ask', ({ question, reqId }) => brain.ask(question, (_d, full) => push('brain:delta', { reqId, text: full })));
+h('brain:ask', ({ question, reqId, lines, sessionId }) => brain.ask(question, (_d, full) => push('brain:delta', { reqId, text: full }), { lines: (lines || []).slice(-600), sessionId }));
+h('brain:find', ({ question, sessionId }) => brain.find(question, { sessionId }));
+h('session:compact', ({ id }) => {
+  const st = store.getSettings(); const x = store.getSession(id); if (!x) return { kept: true };
+  if (st.keepTranscripts) return { kept: true };
+  const n = x.notes || {}; if (!n.summary || !(x.lines || []).length) return { kept: true }; // never delete a transcript that has no summary
+  const people = [...new Set((x.lines || []).map((l) => l.who).filter((w) => w && w !== 'You' && w !== 'Them'))];
+  store.saveSession({ ...x, lines: [], lineCount: x.lines.length, people, compacted: true, compactedAt: new Date().toISOString() });
+  return { kept: false };
+});
 h('email:followup', ({ sessionId, extra }) => require('./email').followUp(sessionId, extra));
 h('brain:answer', ({ question, lines, reqId, sessionId, refine, previous }) => brain.answer({ question, lines, sessionId, refine, previous, onDelta: (_d, full) => push('brain:delta', { reqId, text: full }) }));
 h('brain:define', ({ term, context }) => brain.define(term, context));

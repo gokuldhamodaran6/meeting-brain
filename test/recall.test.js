@@ -16,3 +16,11 @@ test('search ranks by topic across all history', () => {
   const sessions = [mk('a', 'Q1 planning', 90, 'Pricing tiers were debated at length.'), mk('b', 'Standup', 3, 'Nothing about money.')];
   const q = 'when did we discuss pricing?'; const ctx = buildContext(parseRecall(q, now), { currentLines: [], sessions, digests: [], question: q }); assert(ctx.includes('Pricing tiers')); assert(!ctx.includes('Nothing about money'));
 });
+const { pick } = require('../src/main/recall');
+test('summary-only meetings are found by day and by topic', () => {
+  const day = (d) => new Date(d).toISOString();
+  const sess = [{ id: 'a', title: 'CRM sync', startedAt: day('2026-12-01T10:00:00Z'), notes: { summary: 'CRM migration blocked on data mapping', keyPoints: ['data mapping'] }, lines: [], compacted: true }, { id: 'b', title: 'Pricing', startedAt: day('2026-12-02T10:00:00Z'), notes: { summary: 'Team tier agreed' }, lines: [] }];
+  const r = require('../src/main/recall').parseRecall('what did we discuss about CRM', Date.parse('2026-12-08T10:00:00Z'));
+  const hit = pick({ scope: 'search', from: 0, to: 9e15, label: 'x' }, { sessions: sess, currentId: null, question: 'what did we discuss about CRM migration' });
+  assert.deepEqual(hit.map((s) => s.id), ['a']);
+});

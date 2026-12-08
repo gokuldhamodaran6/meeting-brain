@@ -5,7 +5,7 @@ const store = require('./store');
 const mem = require('./memory');
 const { needsWeb } = require('./web');
 const { looksLikeInterview } = require('./interview');
-const { parseRecall, buildContext } = require('./recall');
+const { parseRecall, buildContext, pick } = require('./recall');
 
 const defCache = new Map();
 let index = null, indexKey = '';
@@ -109,11 +109,16 @@ async function prepareBrief(id) {
 
 const replyCache = new Map(); // same question in same context gives the same answer, so pressing again does not change it
 // Ask anything across ALL saved meetings (by topic, person, date). Not a spoken reply: a clear answer with where it came from.
-async function ask(question, onDelta) {
+async function ask(question, onDelta, { lines = [], sessionId = null } = {}) {
   const q = String(question || '').trim(); if (q.length < 3) throw new Error('Type a question.');
-  const r = parseRecall(q) || { scope: 'search', label: 'all saved meetings' };
-  const out = await recall(r, { question: q, lines: [], sessionId: null, onDelta });
-  return out;
+  const r = parseRecall(q) || { scope: 'search', label: 'all your saved meetings' };
+  return recall(r, { question: q, lines, sessionId, onDelta });
+}
+// Instant, no AI: the saved meetings a question points at, with their stored summaries.
+function find(question, { sessionId = null } = {}) {
+  const q = String(question || '').trim(); const r = parseRecall(q) || { scope: 'search', label: 'all your saved meetings' };
+  const pool = pick(r, { sessions: store.allSessions(), currentId: sessionId, question: q }).slice(0, 6);
+  return { label: r.label, meetings: pool.map((s) => { const n = s.notes || {}; return { id: s.id, title: s.title, startedAt: s.startedAt, summary: n.summary || '', keyPoints: (n.keyPoints || []).slice(0, 5), actionItems: (n.actionItems || []).slice(0, 5) }; }) };
 }
 async function answer({ question, lines, sessionId, refine, previous, onDelta }) {
   const s = store.getSettings();
@@ -179,4 +184,4 @@ async function practice({ mode, role, question, answerText, history, onDelta }) 
     { model: s.smartModel, system: P.practiceSystem(), onDelta })).trim();
 }
 
-module.exports = { ask, prepareBrief, briefDeclaresInterview, parseReply, buildProfile, summarize, analyze, answer, define, notes, practice, getIndex };
+module.exports = { ask, find, prepareBrief, briefDeclaresInterview, parseReply, buildProfile, summarize, analyze, answer, define, notes, practice, getIndex };

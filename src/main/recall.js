@@ -31,6 +31,16 @@ function parseRecall(q, now = Date.now()) {
 const lineText = (l) => `${l.who}: ${l.fixed || l.text}`;
 function clip(text, max) { return text.length <= max ? text : text.slice(0, Math.floor(max * 0.35)) + '\n[...middle omitted...]\n' + text.slice(-Math.floor(max * 0.65)); }
 
+/** Which saved meetings does a question point at? (fast, local, no AI) */
+function pick(r, { sessions, currentId, question }) {
+  if (r.scope === 'current') return [];
+  const inRange = (s) => { const t = Date.parse(s.startedAt); return r.scope === 'last' || r.scope === 'search' ? true : t >= r.from && t < r.to; };
+  const ws = words(question);
+  let pool = sessions.filter((s) => s.id !== currentId && inRange(s)).sort((a, b) => (a.startedAt < b.startedAt ? 1 : -1));
+  if (r.scope === 'range' || r.scope === 'search') { const hit = pool.map((x) => ({ x, sc: topicScore(x, ws) })).filter((o) => o.sc > 0); if (hit.length) pool = hit.sort((a, b) => b.sc - a.sc || (a.x.startedAt < b.x.startedAt ? 1 : -1)).map((o) => o.x); else if (r.scope === 'search') pool = []; }
+  if (r.scope === 'last') pool = pool.slice(0, 1);
+  return pool;
+}
 /** Build the context block for a recall question. */
 const STOP = new Set('what when did we the and for with that this about from have has were was our you your they them last ago back days day week month discuss discussed talk talked meeting call conversation tell me how who why any ever time'.split(' '));
 const words = (q) => String(q || '').toLowerCase().match(/[a-z0-9]{3,}/g)?.filter((w) => !STOP.has(w)) || [];
@@ -59,4 +69,4 @@ function buildContext(r, { currentLines, currentId, sessions, digests, question 
   if ((r.scope === 'range' && r.from < Date.now() - 150 * DAY) || r.scope === 'search') for (const d of digests || []) parts.push(`DIGEST ${d.key}\n${d.text}`);
   return parts.length ? parts.join('\n\n====\n\n') : `No saved meetings found for ${r.label}.`;
 }
-module.exports = { parseRecall, buildContext };
+module.exports = { parseRecall, buildContext, pick };
