@@ -5,7 +5,7 @@ const LANGS = ['English','Tamil','Hindi','Telugu','Malayalam','Kannada','Bengali
 document.body.classList.add('platform-' + mb.platform);
 
 let S = {}, lines = [], running = false, captures = [], session = null, seq = 0, pendingStt = 0, interview = false, sttReady = false;
-let spkCount = 0, spkNames = {}, saveTimer = null, practiceRec = null, practiceHistory = [], replyBusy = 0, overlay = false, assembler = null, profile = { card: '', facts: [] };
+let spkCount = 0, spkNames = {}, saveTimer = null, practiceRec = null, practiceHistory = [], replyBusy = 0, overlay = false, paused = false, assembler = null, profile = { card: '', facts: [] };
 
 // ---------- helpers ----------
 let statusTimer = null;
@@ -75,6 +75,7 @@ const provBuf = new Map(); // instant English per speaker while a sentence is st
 function newAssembler() {
   assembler = new Assembler({ onPartial: () => renderGhosts(assembler.open), onCommit: (c) => { renderGhosts(assembler.open); commit(c); } });
 }
+let soloChecked = false; // reset per meeting in start()
 async function onSegment(label, audio) {
   const stream = label === 'Them' ? 'sys' : 'mic';
   pendingStt++; if (running) status(`Listening… ${pendingStt > 1 ? pendingStt + ' phrases being transcribed' : ''}`, false, true);
@@ -82,6 +83,7 @@ async function onSegment(label, audio) {
     const r = await mb.call('stt:transcribe', { audio, model: S.whisper, embed: stream === 'sys', instant: S.instantTranslate !== false && S.target === 'English' });
     if (r.count && r.count !== spkCount) { const was = spkCount; spkCount = r.count; if (was < 2 && spkCount >= 2) renderAll(); }
     const text = (r.text || '').replace(/\s+/g, ' ').trim();
+    if (!soloChecked && lines.length >= 4 && running) { soloChecked = true; $('#soloHint').classList.toggle('hidden', captures.length > 1); }
     if (!text || (text.split(' ').length < 2 && text.length < 4)) return;
     if (stream === 'mic' && script.active) scriptHear(text);
     const spk = stream === 'sys' ? r.speaker : null;
@@ -237,13 +239,18 @@ async function openPick() {
   pickSel = list.some((b) => b.id === cur) ? cur : (list[0] ? '' : '');
   const when = (t) => t ? new Date(t).toLocaleDateString(undefined, { month: 'short', day: 'numeric' }) : '';
   $('#pickList').innerHTML = list.map((b) => `<button class="pickrow" data-id="${b.id}"><b>${esc(b.title)}</b><small>Saved meeting · updated ${when(b.updatedAt)}</small></button>`).join('') + '<button class="pickrow" data-id="__new"><b>+ New meeting</b><small>Tell me what it is about</small></button>';
-  const choose = (id) => { pickSel = id; document.querySelectorAll('.pickrow').forEach((r) => r.classList.toggle('on', r.dataset.id === id)); $('#pickOld').classList.toggle('hidden', !id || id === '__new'); $('#pickNew').classList.toggle('hidden', id !== '__new'); $('#pickMsg').textContent = ''; if (id === '__new') $('#pickDesc').focus(); };
+  const choose = (id) => { pickSel = id; document.querySelectorAll('.pickrow').forEach((r) => r.classList.toggle('on', r.dataset.id === id)); $('#pickOld').classList.toggle('hidden', !id || id === '__new'); $('#pickNew').classList.toggle('hidden', id !== '__new'); $('#pickPrep').classList.toggle('hidden', id !== '__new'); $('#pickMsg').textContent = ''; if (id === '__new') $('#pickDesc').focus(); };
   $('#pickList').onclick = (e) => { const r = e.target.closest('.pickrow'); if (r) choose(r.dataset.id); };
   $('#pickUpd').value = ''; $('#pickDesc').value = '';
   choose(pickSel || (list.length ? list[0].id : '__new'));
   $('#pick').classList.remove('hidden');
 }
 $('#pickCancel').onclick = () => $('#pick').classList.add('hidden');
+$('#bSkip').onclick = () => { if (running) return; $('#startBtn').click(); };
+$('#pickPrep').onclick = async () => {
+  const d = $('#pickDesc').value.trim(); if (d.length < 4) { $('#pickMsg').textContent = 'Tell me in a few words what the meeting is about.'; return; }
+  brief = blank(); brief.description = d; $('#bDesc').value = d; await persistBrief(); await saveSetting({ activeBrief: brief.id }); $('#briefPick').value = brief.id || ''; renderBrief(); $('#pick').classList.add('hidden'); view('prepare');
+};
 $('#pickNone').onclick = async () => { $('#pick').classList.add('hidden'); brief = blank(); await saveSetting({ activeBrief: '' }); setBriefPill(); openConsent(); };
 $('#pickGo').onclick = async () => {
   try {
@@ -258,7 +265,11 @@ $('#pickGo').onclick = async () => {
     $('#briefPick').value = brief.id || ''; renderBrief(); $('#pick').classList.add('hidden'); openConsent();
   } catch (e) { $('#pickMsg').textContent = e.message; }
 };
-$('#startBtn').onclick = () => { if (running) stop(); else openPick().catch((e) => status(e.message, true)); };
+$('#startBtn').onclick = () => { if (running) $('#endAsk').classList.remove('hidden'); else if (paused) start(true); else openPick().catch((e) => status(e.message, true)); };
+$('#endPause').onclick = () => { $('#endAsk').classList.add('hidden'); stop('pause'); };
+$('#endDone').onclick = () => { $('#endAsk').classList.add('hidden'); stop('end'); };
+$('#endKeep').onclick = () => $('#endAsk').classList.add('hidden');
+$('#endBtn').onclick = () => { if (confirm('End this meeting? It is saved with its summary, and the next Start is a new meeting.')) endMeeting(); };
 $('#consentChk').onchange = (e) => { $('#consentGo').disabled = !e.target.checked; };
 $('#consentNo').onclick = () => $('#consent').classList.add('hidden');
 $('#consentGo').onclick = () => { $('#consent').classList.add('hidden'); start(); };
@@ -266,16 +277,17 @@ function setLive(on) {
   $('#live').classList.toggle('on', on); $('#liveTxt').textContent = on ? 'Transcribing' : 'Ready';
   const b = $('#startBtn'); b.textContent = on ? 'Stop' : 'Start'; b.classList.toggle('stop', on);
 }
-async function start() {
+async function start(resume) {
   try {
+    if (!resume) { const u = await mb.call('usage:get'); if (u.blocked) { status('You have used your 10 free meetings this month. It resets next month. Open Account to see upgrade options.', true); $('#acct').classList.remove('hidden'); return; } }
     status('Opening microphone and system audio…', false, true);
     const mic = await openMic(); let sys = null;
     try { sys = await openSystemAudio(); } catch (e) { status('Their side is not available (' + e.message + '). Transcribing your microphone only.', true); }
-    captures = []; await mb.call('speaker:reset'); spkCount = 0; spkNames = {}; newAssembler();
+    captures = []; soloChecked = false; if (!resume) { await mb.call('speaker:reset'); spkCount = 0; spkNames = {}; } newAssembler();
     if (sys) { const c = new Capture('Them', sys, onSegment); await c.start(); captures.push(c); }
     const m = new Capture('You', mic, onSegment); await m.start(); captures.push(m);
-    session = { id: 's' + Date.now(), title: (brief && brief.generated && brief.generated.title) || 'Meeting ' + new Date().toLocaleString(), startedAt: new Date().toISOString(), lines: [], briefId: brief && brief.id };
-    lines = []; seq = 0; interview = false; $('#interviewBanner').classList.add('hidden'); renderAll(); view('live');
+    if (!(resume && session)) session = { id: 's' + Date.now(), title: (brief && brief.generated && brief.generated.title) || 'Meeting ' + new Date().toLocaleString(), startedAt: new Date().toISOString(), lines: [], briefId: brief && brief.id };
+    if (!(resume && session)) { lines = []; seq = 0; interview = false; $('#interviewBanner').classList.add('hidden'); } renderAll(); view('live'); paused = false; $('#endBtn').classList.add('hidden');
     running = true; setLive(true); if (S.autoCompact !== false) setCompact(true); status(sttReady ? 'Listening…' : 'Loading the speech model (first run downloads it once)…', false, true);
     saveTimer = setInterval(autosave, 20000);
   } catch (e) { status('Could not start: ' + e.message, true); captures.forEach((c) => c.stop()); captures = []; }
@@ -285,12 +297,24 @@ function autosave() {
   session.lines = lines.map((l) => ({ id: l.id, who: nameOf(l), text: l.text, fixed: l.fixed, lang: l.lang, translation: l.translation, terms: l.terms, t: l.t }));
   mb.call('session:save', session).catch(() => {});
 }
-async function stop() {
+async function stop(mode) {
   captures.forEach((c) => c.stop()); captures = []; running = false; clearInterval(saveTimer); setLive(false);
+  if (mode === 'pause') {
+    await new Promise((r) => setTimeout(r, 1200)); if (assembler) assembler.flushAll(); await new Promise((r) => setTimeout(r, 1500)); autosave();
+    paused = true; $('#startBtn').textContent = 'Resume'; $('#endBtn').classList.remove('hidden'); $('#liveTxt').textContent = 'Paused'; status('Meeting paused. Press Resume to continue it, or End meeting to save it.');
+    return;
+  }
+  await endMeeting();
+}
+async function endMeeting() {
+  paused = false; $('#endBtn').classList.add('hidden'); $('#startBtn').textContent = 'Start';
   await setCompact(false);
   await new Promise((r) => setTimeout(r, 1500)); if (assembler) assembler.flushAll(); await new Promise((r) => setTimeout(r, 2500)); autosave();
+  // The meeting is over: the next Start is a new meeting, so the old name does not stay selected.
+  const doneBrief = brief; brief = blank(); await saveSetting({ activeBrief: '' }); setBriefPill(); $('#briefPick').value = ''; renderBrief();
   if (lines.length >= 2) { view('notes'); await makeNotes(); }
-  status('');
+  if (session) { session.ended = true; session.briefId = session.briefId || (doneBrief && doneBrief.id); autosave(); }
+  session = null; status('');
 }
 async function makeNotes() {
   if (!lines.length) { $('#notes').innerHTML = '<p class="hint">Nothing transcribed yet.</p>'; return; }
@@ -381,10 +405,20 @@ $('#pMic').onclick = async () => {
 };
 
 // ---------- history ----------
-async function refreshHistory() {
-  const h = await mb.call('session:list');
-  $('#hist').innerHTML = h.length ? h.map((s) => `<div class="hist"><span><b>${esc(s.title)}</b><br><small class="hint">${esc(String(s.startedAt).slice(0, 16).replace('T', ' '))} · ${s.lines} lines</small></span><span class="row"><button class="btn sm" data-open="${s.id}">Open</button><button class="btn sm" data-exp="${s.id}">Export</button><button class="btn sm" data-del="${s.id}">Delete</button></span></div>`).join('') : '<p class="hint">Past meetings appear here.</p>';
+let histCache = [];
+function drawHistory() {
+  const q = ($('#histQ').value || '').toLowerCase().trim(); const h = histCache.filter((s) => !q || (s.title + ' ' + new Date(s.startedAt).toLocaleString(undefined, { month: 'long', year: 'numeric' })).toLowerCase().includes(q));
+  if (!h.length) { $('#hist').innerHTML = `<p class="hint">${histCache.length ? 'No meeting matches.' : 'Past meetings appear here.'}</p>`; return; }
+  const byMonth = new Map();
+  for (const s of h.sort((a, b) => (a.startedAt < b.startedAt ? 1 : -1))) { const d = new Date(s.startedAt); const mk = d.toLocaleString(undefined, { month: 'long', year: 'numeric' }); const dk = d.toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' }); if (!byMonth.has(mk)) byMonth.set(mk, new Map()); const days = byMonth.get(mk); if (!days.has(dk)) days.set(dk, []); days.get(dk).push(s); }
+  $('#hist').innerHTML = [...byMonth].map(([m, days]) => `<div class="hmonth"><h4>${esc(m)} <small>${[...days.values()].reduce((n, a) => n + a.length, 0)} meetings</small></h4>${[...days].map(([d, list]) => `<div class="hday"><span class="hdlabel">${esc(d)}</span>${list.map((s) => `<div class="hist"><span><b>${esc(s.title)}</b><br><small class="hint">${esc(new Date(s.startedAt).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' }))} · ${s.lines} lines</small></span><span class="row"><button class="btn sm" data-open="${s.id}">Open</button><button class="btn sm" data-exp="${s.id}">Export</button><button class="btn sm" data-del="${s.id}">Delete</button></span></div>`).join('')}</div>`).join('')}</div>`).join('');
 }
+async function refreshHistory() { histCache = await mb.call('session:list'); drawHistory(); }
+$('#histQ').oninput = drawHistory;
+$('#histErase').onclick = async () => {
+  if (!histCache.length) return; if (!confirm('Erase ALL ' + histCache.length + ' saved meetings and transcripts from your storage? This cannot be undone.')) return;
+  if (prompt('Type ERASE to confirm.') !== 'ERASE') return; try { await mb.call('session:deleteAll', { confirm: 'ERASE' }); status('All meetings erased.'); refreshHistory(); } catch (e) { status(e.message, true); }
+};
 $('#hist').onclick = async (e) => {
   const d = e.target.dataset; if (!d) return;
   if (d.open) { const s = await mb.call('session:get', { id: d.open }); if (!s || running) return; spkCount = 0; lines = (s.lines || []).map((l, i) => ({ ...l, id: i + 1, stream: l.who === 'You' ? 'mic' : 'sys', spk: null, analyzed: true, ts: Date.parse(l.t) || 0 })); seq = lines.length; renderAll(); if (s.notes) { renderNotes(s.notes); view('notes'); } }
@@ -431,7 +465,7 @@ function renderBrief() {
   $('#bDesc').value = brief.description || '';
   $('#bFileList').innerHTML = (brief.files || []).map((f, i) => `<span class="fchip">${esc(f.name)}<button data-rmf="${i}" title="Remove">×</button></span>`).join('');
   $('#bUpdList').innerHTML = (brief.updates || []).map((u, i) => `<li><span>${esc(u.text)}</span><button data-rmu="${i}" title="Remove">×</button></li>`).join('');
-  $('#bGen').textContent = brief.generated ? 'Update my brief' : 'Prepare my brief';
+  $('#bGen').textContent = brief.generated ? 'Update my briefing' : 'Build my briefing';
   setBriefPill();
   const g = brief.generated; const out = $('#briefOut');
   if (!g) { out.innerHTML = ''; return; }
@@ -515,30 +549,53 @@ async function refreshIdentity() {
     INFO = await mb.call('app:info'); const a = await mb.call('auth:status'); const c = await mb.call('claude:status');
     const nm = a.signedIn ? a.email : 'Not signed in';
     $('#acName').textContent = nm; $('#acAv').textContent = a.signedIn ? a.email[0].toUpperCase() : '•';
-    $('#acPlan').textContent = 'Free plan · v' + INFO.version; $('#acVer').textContent = 'Version ' + INFO.version;
+    $('#acPlan').textContent = 'Free plan · v' + INFO.version; $('#acVer').textContent = INFO.version;
     const host = (() => { try { return new URL(c.baseUrl).hostname; } catch { return ''; } })();
     const local = /^(localhost|127\.|0\.0\.0\.0|\[::1\])/.test(host);
-    $('#aiTxt').textContent = c.mode === 'openai' ? (c.model || 'Custom AI') + (local ? ' · on this computer' : ' · ' + host) : c.mode === 'anthropic' ? 'Claude · API key' : 'Claude · this computer';
+    $('#aiTxt').textContent = c.mode === 'codex' ? 'ChatGPT · your account' : c.mode === 'openai' ? (c.model || 'Custom AI') + (local ? ' · on this computer' : ' · ' + host) : c.mode === 'anthropic' ? 'Claude · API key' : 'Claude · this computer';
     const ck = await mb.call('claude:check'); $('#aiDot').className = 'sdot ' + (ck.ok ? 'ok' : 'bad'); $('#aiChip').title = ck.ok ? 'Connected. Click to change the AI.' : (ck.error || 'Not connected') + ' Click to fix.';
   } catch (e) { /* identity is cosmetic */ }
 }
 
 const acMsg = (t, bad) => { $('#acMsg').textContent = t || ''; $('#acMsg').style.color = bad ? 'var(--bad, #ff7a70)' : ''; };
-const UPD = { idle: 'Updates are checked automatically.', dev: 'Updates are checked in the installed app.', checking: 'Checking...', current: 'You have the latest version.', available: 'A new version is available.', error: 'Could not check for updates. Check your internet connection.' };
+const UPD = { idle: 'Updates are checked automatically.', dev: 'Updates are checked in the installed app.', checking: 'Checking...', current: 'You have the latest version.', available: 'A new version is ready to install.', downloading: 'Downloading the update...', verifying: 'Checking the download is safe...', installing: 'Installing...', restarting: 'Restarting Meeting Brain...', error: 'Could not update.' };
 let INFO = { version: '' };
 function showUpd(u) {
-  const cur = u.current || INFO.version;
-  $('#acUpd').textContent = (UPD[u.state] || '') + (cur ? ' You are on version ' + cur + '.' : '') + (u.state === 'available' ? ' Latest: ' + u.version + '.' : '') + (u.state === 'error' && u.note ? ' (' + u.note + ')' : '');
-  $('#acInstall').classList.toggle('hidden', u.state !== 'available');
+  const cur = u.current || INFO.version; const busy = ['downloading', 'verifying', 'installing', 'restarting'].includes(u.state);
+  $('#acUpd').textContent = (UPD[u.state] || '') + (u.state === 'downloading' && u.percent != null ? ' ' + u.percent + '%' : '') + (cur ? ' You are on version ' + cur + '.' : '') + (u.state === 'available' ? ' New: ' + u.version + '.' : '') + (u.note ? ' ' + u.note : '');
+  $('#acInstall').classList.toggle('hidden', u.state !== 'available' && u.state !== 'error'); $('#acInstall').textContent = u.state === 'error' ? 'Try again' : 'Update now'; $('#acInstall').disabled = busy;
+  $('#acManual').classList.toggle('hidden', !(u.state === 'error' && u.manual));
   $('#upBadge').classList.toggle('hidden', u.state !== 'available');
   const dismissed = sessionStorage.getItem('upd-dismissed') === u.version;
-  $('#updBanner').classList.toggle('hidden', u.state !== 'available' || dismissed);
-  if (u.state === 'available') $('#updTxt').textContent = 'Version ' + u.version + ' is available. You have ' + cur + '.';
+  const showBar = (u.state === 'available' && !dismissed) || busy;
+  $('#updBanner').classList.toggle('hidden', !showBar);
+  $('#updGo').classList.toggle('hidden', u.state !== 'available'); $('#updLater').classList.toggle('hidden', u.state !== 'available');
+  $('#updTxt').textContent = u.state === 'available' ? 'Version ' + u.version + ' is ready. You have ' + cur + '. It installs here, nothing to download by hand.' : busy ? (UPD[u.state] + (u.state === 'downloading' && u.percent != null ? ' ' + u.percent + '%' : '')) : '';
 }
-function acPanel(m) { $('#acPanCli').classList.toggle('hidden', m !== 'cli'); $('#acPanAnth').classList.toggle('hidden', m !== 'anthropic'); $('#acPanOai').classList.toggle('hidden', m !== 'openai'); }
-async function acRefresh() {
+const AI_CARDS = [
+  { m: 'cli', t: 'Claude', d: 'Your Claude Pro or Max subscription', tag: 'Recommended' },
+  { m: 'codex', t: 'ChatGPT', d: 'Your ChatGPT Plus or Pro subscription' },
+  { m: 'anthropic', t: 'Anthropic API key', d: 'Fastest live answers' },
+  { m: 'openai', t: 'OpenAI, company or local AI', d: 'API key, company gateway, Ollama' },
+  { m: 'cloud', t: 'Meeting Brain AI', d: 'We provide the AI. No setup. With paid plans.', soon: true },
+];
+let aiSel = 'cli', aiActive = 'cli';
+function drawAiCards() { $('#aiCards').innerHTML = AI_CARDS.map((c) => `<button class="aicard${c.m === aiSel ? ' sel' : ''}${c.soon ? ' soon' : ''}" data-m="${c.m}" ${c.soon ? 'disabled' : ''}><span class="aih"><b>${c.t}</b>${c.m === aiActive ? '<em class="inuse">In use</em>' : c.tag ? `<em>${c.tag}</em>` : c.soon ? '<em class="cs">Coming soon</em>' : ''}</span><small>${c.d}</small></button>`).join(''); }
+function acPanel(m) { aiSel = m; drawAiCards(); $('#acPanCli').classList.toggle('hidden', m !== 'cli'); $('#acPanCodex').classList.toggle('hidden', m !== 'codex'); $('#acPanAnth').classList.toggle('hidden', m !== 'anthropic'); $('#acPanOai').classList.toggle('hidden', m !== 'openai'); const win = INFO.platform === 'win32'; $('#cliCmd').textContent = win ? 'irm https://claude.ai/install.ps1 | iex' : 'curl -fsSL https://claude.ai/install.sh | bash'; $('#termName').textContent = win ? 'PowerShell' : 'Terminal (press Cmd+Space, type Terminal)'; document.querySelectorAll('.termName2').forEach((e) => (e.textContent = win ? 'PowerShell' : 'Terminal')); }
+async function refreshUsage() {
+  try {
+    const u = await mb.call('usage:get'), d = await mb.call('data:info');
+    const pct = u.unlimited ? Math.min(100, u.used * 10) : Math.min(100, (u.used / u.limit) * 100);
+    $('#usBar').style.width = pct + '%'; $('#usBar').classList.toggle('full', u.blocked);
+    $('#usTxt').textContent = u.unlimited ? `${u.used} meetings this month. Unlimited for ${u.daysLeft} more day${u.daysLeft === 1 ? '' : 's'}, then 10 a month on the free plan.` : `${u.used} of ${u.limit} meetings used this month. ${u.blocked ? 'Limit reached. It resets next month, or upgrade for more.' : ''}`;
+    const mb1 = d.bytes / 1048576; const own = d.custom;
+    $('#stBar').style.width = own ? '4%' : Math.min(100, (d.bytes / (1024 ** 3)) * 100) + '%';
+    $('#stTxt').textContent = own ? `${mb1.toFixed(1)} MB in your own cloud folder. Your cloud provider sets the limit (for example 5 GB on iCloud, 2 GB on Dropbox free, 15 GB on Google Drive).` : `${mb1.toFixed(1)} MB used on this computer. Local storage is limited only by your disk. Meeting Brain cloud storage (1 GB free, more with upgrades) is coming soon.`;
+  } catch {}
+}
+async function acRefresh() { refreshUsage();
   const c = await mb.call('claude:status');
-  const label = { cli: c.cli ? 'Using the Claude you signed in to on this computer.' : 'Claude is not found on this computer. Pick another option below.', anthropic: 'Using Claude with your API key.', openai: 'Using your AI: ' + c.model + ' at ' + c.baseUrl }[c.mode];
+  aiActive = c.mode; const label = { cli: c.cli ? 'Using your Claude subscription.' : 'Claude is not set up on this computer yet. Follow the steps below or pick another option.', codex: 'Using your ChatGPT subscription.', anthropic: 'Using Claude with your API key.', openai: 'Using your AI: ' + c.model + ' at ' + c.baseUrl }[c.mode];
   $('#acClaude').textContent = (c.locked ? 'Set by your company. ' : '') + label;
   $('#acMode').value = c.mode; $('#acMode').disabled = c.locked; acPanel(c.mode);
   for (const id of ['acSave', 'acRemove', 'oaSave', 'oaRemove', 'acKey', 'oaUrl', 'oaModel', 'oaFast', 'oaKey']) $('#' + id).disabled = c.locked || (!c.canStoreKey && ['acSave', 'acKey', 'oaKey'].includes(id));
@@ -552,6 +609,13 @@ async function acRefresh() {
 }
 $('#openAcct').onclick = () => { $('#settings').classList.add('hidden'); $('#acct').classList.remove('hidden'); acMsg(''); acRefresh().catch((e) => acMsg(e.message, true)); };
 $('#acClose').onclick = () => $('#acct').classList.add('hidden');
+$('#aiCards').onclick = (e) => { const b = e.target.closest('.aicard'); if (!b || b.disabled) return; $('#acMode').value = b.dataset.m; acPanel(b.dataset.m); };
+document.addEventListener('click', (e) => { const b = e.target.closest('[data-copy]'); if (!b) return; navigator.clipboard.writeText($('#' + b.dataset.copy).textContent).then(() => { const t = b.textContent; b.textContent = 'Copied'; setTimeout(() => (b.textContent = t), 1400); }); });
+$('#cliCheck').onclick = async () => { $('#cliMsg').textContent = 'Checking...'; try { const f = await mb.call('claude:cliStatus'); if (!f.found) { $('#cliMsg').textContent = 'Claude is not installed yet. Do step 1, then try again.'; return; } await mb.call('provider:useCli'); const ck = await mb.call('claude:check'); $('#cliMsg').textContent = ck.ok ? 'Connected. Claude is ready.' : 'Installed, but not signed in yet. Do step 2, then try again.'; acRefresh(); } catch (e) { $('#cliMsg').textContent = e.message; } };
+$('#cdxCheck').onclick = async () => { $('#cdxMsg').textContent = 'Checking...'; try { await mb.call('provider:useCodex'); const ck = await mb.call('claude:check'); $('#cdxMsg').textContent = ck.ok ? 'Connected. ChatGPT is ready.' : (ck.error || 'Could not reach ChatGPT.'); acRefresh(); } catch (e) { $('#cdxMsg').textContent = e.message; } };
+$('#oaPreOpenai').onclick = () => { $('#oaUrl').value = 'https://api.openai.com/v1'; $('#oaModel').placeholder = 'e.g. gpt-4.1'; };
+$('#oaPreOllama').onclick = () => { $('#oaUrl').value = 'http://localhost:11434/v1'; $('#oaModel').placeholder = 'the model you pulled, e.g. llama3.1'; $('#oaKey').value = ''; };
+$('#oaPreLm').onclick = () => { $('#oaUrl').value = 'http://localhost:1234/v1'; $('#oaModel').placeholder = 'the model loaded in LM Studio'; $('#oaKey').value = ''; };
 $('#acMode').onchange = async () => { const m = $('#acMode').value; acPanel(m); if (m === 'cli') { try { await mb.call('provider:useCli'); acMsg('Using the Claude on this computer.'); acRefresh(); } catch (e) { acMsg(e.message, true); } } };
 $('#oaSave').onclick = async () => { acMsg('Testing your AI...'); try { await mb.call('provider:saveOpenai', { baseUrl: $('#oaUrl').value, model: $('#oaModel').value, fastModel: $('#oaFast').value, key: $('#oaKey').value }); $('#oaKey').value = ''; acMsg('Connected. Your AI answered.'); status('Your AI is connected.'); acRefresh(); } catch (e) { acMsg(e.message, true); } };
 $('#oaRemove').onclick = async () => { try { await mb.call('provider:removeOpenai'); acMsg('Removed.'); acRefresh(); } catch (e) { acMsg(e.message, true); } };
@@ -568,8 +632,9 @@ $('#acSend').onclick = async () => { try { await mb.call('auth:sendCode', { emai
 $('#acVerify').onclick = async () => { try { await mb.call('auth:verify', { email: $('#acEmail').value, code: $('#acCode').value }); acMsg('Signed in.'); acRefresh(); } catch (e) { acMsg(e.message, true); } };
 $('#acOut').onclick = async () => { await mb.call('auth:signOut'); acRefresh(); };
 $('#acCheck').onclick = async () => showUpd(await mb.call('update:check'));
-$('#acInstall').onclick = () => mb.call('update:install');
-$('#updGo').onclick = () => mb.call('update:install');
+$('#acInstall').onclick = async () => showUpd(await mb.call('update:install'));
+$('#acManual').onclick = () => mb.call('update:manual');
+$('#updGo').onclick = async () => showUpd(await mb.call('update:install'));
 $('#updLater').onclick = async () => { const u = await mb.call('update:state'); sessionStorage.setItem('upd-dismissed', u.version || ''); $('#updBanner').classList.add('hidden'); };
 $('#acPlans').onclick = () => mb.call('open:url', { url: 'https://meeting-brain.pages.dev/#price' });
 const openAcct = () => { $('#settings').classList.add('hidden'); $('#acct').classList.remove('hidden'); acMsg(''); acRefresh().catch((e) => acMsg(e.message, true)); };

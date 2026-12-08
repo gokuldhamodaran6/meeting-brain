@@ -131,6 +131,9 @@ h('claude:saveKey', async ({ key }) => {
   telemetry.track('claude_connected'); return { mode: 'anthropic' };
 });
 h('claude:removeKey', () => { if (providers.locked()) throw new Error('Your company has set the AI for this app.'); secrets.del('anthropic'); providers.save({ mode: 'cli' }); return { mode: 'cli' }; });
+h('codex:status', () => require('./codex').status());
+h('claude:cliStatus', () => ({ found: !!claude.findClaude(true) }));
+h('provider:useCodex', () => { if (providers.locked()) throw new Error('Your company has set the AI for this app.'); const st = require('./codex').status(); if (!st.installed) throw new Error('The Codex tool is not installed yet. Follow step 1.'); if (!st.loggedIn) throw new Error('Not signed in to ChatGPT yet. Follow step 2.'); providers.save({ mode: 'codex' }); telemetry.track('ai_connected'); return providers.get(); });
 h('provider:useCli', () => { if (providers.locked()) throw new Error('Your company has set the AI for this app.'); providers.save({ mode: 'cli' }); return providers.get(); });
 h('provider:saveOpenai', async ({ baseUrl, model, fastModel, key }) => {
   if (providers.locked()) throw new Error('Your company has set the AI for this app. Ask your admin to change it.');
@@ -144,6 +147,7 @@ h('provider:saveOpenai', async ({ baseUrl, model, fastModel, key }) => {
 });
 h('provider:removeOpenai', () => { if (providers.locked()) throw new Error('Your company has set the AI for this app.'); secrets.del('openai'); providers.save({ mode: 'cli', baseUrl: '', model: '', fastModel: '' }); return providers.get(); });
 h('data:info', () => { const d = location.resolve(app.getPath('userData')); let bytes = 0; const walk = (p) => { for (const e of fs.readdirSync(p, { withFileTypes: true })) { const f = path.join(p, e.name); try { e.isDirectory() ? walk(f) : (bytes += fs.statSync(f).size); } catch {} } }; try { walk(d); } catch {} return { path: d, bytes, custom: d !== app.getPath('userData'), local: app.getPath('userData') }; });
+h('usage:get', () => { const st = store.getSettings(); let installedAt = st.installedAt; if (!installedAt) { installedAt = new Date().toISOString(); store.setSettings({ installedAt }); } const a = auth.status(); return require('./usage').compute({ installedAt, sessions: store.listSessions(), owner: !!(a && a.email && a.email.toLowerCase() === 'gokuldhamodaran6@gmail.com') }); });
 h('data:open', () => shell.openPath(location.resolve(app.getPath('userData'))));
 h('storage:choose', async () => { const r = await dialog.showOpenDialog(win, { title: 'Choose a folder in your cloud storage (iCloud Drive, Dropbox, OneDrive, Google Drive) or any folder', properties: ['openDirectory', 'createDirectory'] }); return r.canceled ? null : r.filePaths[0]; });
 const relaunchSoon = () => setTimeout(() => { app.relaunch(); app.exit(0); }, 700);
@@ -157,7 +161,8 @@ h('update:state', () => updater.getState());
 h('telemetry:track', ({ name, props }) => { telemetry.track(name, props); return true; });
 h('update:check', () => updater.check());
 h('app:info', () => ({ version: app.getVersion(), platform: process.platform, arch: process.arch, data: app.getPath('userData') }));
-h('update:install', () => updater.install(shell));
+h('update:install', () => { updater.install({ app, shell }); return updater.getState(); });
+h('update:manual', () => updater.openManual(shell));
 h('open:url', ({ url }) => { if (!/^https:\/\/(meeting-brain\.pages\.dev|github\.com\/gokuldhamodaran6\/meeting-brain)(\/|$|#|\?)/.test(String(url))) throw new Error('Blocked link'); shell.openExternal(url); return true; });
 h('settings:get', () => store.getSettings());
 h('settings:set', (p) => { const s = store.setSettings(p); if ('pinOnTop' in p || 'opacity' in p) applyPin(s); return s; });
@@ -213,6 +218,7 @@ h('session:save', (s) => { store.saveSession(s); return true; });
 h('session:list', () => store.listSessions());
 h('session:get', ({ id }) => store.getSession(id));
 h('session:delete', ({ id }) => { store.deleteSession(id); return true; });
+h('session:deleteAll', ({ confirm }) => { if (confirm !== 'ERASE') throw new Error('Not confirmed.'); const all = store.listSessions(); all.forEach((x) => store.deleteSession(x.id)); return all.length; });
 h('session:export', async ({ id }) => {
   const s = store.getSession(id); if (!s) throw new Error('Not found');
   const r = await dialog.showSaveDialog(win, { defaultPath: `${(s.title || 'meeting').replace(/[^\w -]/g, '')}.md` });

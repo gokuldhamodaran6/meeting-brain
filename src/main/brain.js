@@ -41,7 +41,7 @@ function recentContext(lines, n = 14) {
 
 async function recall(r, { question, lines, sessionId, onDelta }) {
   const s = store.getSettings();
-  const ctx = buildContext(r, { currentLines: lines, currentId: sessionId, sessions: store.allSessions(), digests: store.getDigests() });
+  const ctx = buildContext(r, { currentLines: lines, currentId: sessionId, sessions: store.allSessions(), digests: store.getDigests(), question });
   const text = await claude.run(`MEETING RECORDS (${r.label}):\n${ctx}\n\nQUESTION: ${question}`, { model: s.smartModel, system: P.recallSystem(s.target), onDelta, timeoutMs: 90000 });
   return { text: text.trim(), usedMemory: true, recall: r.label };
 }

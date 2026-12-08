@@ -20,23 +20,26 @@
       <label class="opwrap" title="Window opacity"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M12 3s6 6.5 6 11a6 6 0 0 1-12 0c0-4.5 6-11 6-11z"/></svg><input type="range" id="opSlider" min="40" max="100" step="5" value="100"></label>
     <button class="iconbtn" id="overlayBtn" title="Small window / full window (Cmd/Ctrl+Shift+Space shows or hides the window)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="14" rx="3"/><rect x="12" y="11" width="7" height="5" rx="1.5" fill="currentColor" stroke="none"/></svg></button>
     <button class="iconbtn" id="gear" title="Settings"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></button>
+      <button class="btn hidden" id="endBtn">End meeting</button>
       <button class="cta" id="startBtn">Start</button>
     </header>
   <div id="status" class="statusbar"></div>
-    <div id="updBanner" class="banner info hidden"><span id="updTxt"></span><span class="grow"></span><button class="btn sm pri" id="updGo">Download update</button><button class="btn sm" id="updLater">Later</button></div>
+    <div id="updBanner" class="banner info hidden"><span id="updTxt"></span><span class="grow"></span><button class="btn sm pri" id="updGo">Update now</button><button class="btn sm" id="updLater">Later</button></div>
+  <div id="soloHint" class="banner info hidden">I only hear you so far. Live replies appear when the <b>other person</b> asks a question, so I need their audio too. On a real call, allow Screen and System Audio so I can hear them. Testing alone? Type a question in the Ask box instead.</div>
   <div id="interviewBanner" class="banner hidden">This call looks like a job interview, so live reply drafting is off. Notes, translation and word meanings still work, and Practice can rehearse with you.</div>
 
 
   <section id="v-prepare" class="page"><div class="wrap">
-    <div class="card"><h3>Prepare for a meeting</h3><p class="sub">Tell me what the meeting is, attach files, and add updates any time. I build your briefing, and every reply during the meeting uses it.</p>
-      <div class="row" style="margin-bottom:10px"><select id="briefPick" style="max-width:340px"></select><button class="btn sm" id="bNew">New meeting</button><button class="btn sm" id="bDel">Delete</button></div>
-      <textarea id="bDesc" rows="3" placeholder="e.g. Weekly performance review with my CEO. We'll cover this week's numbers, risks and what I need from him."></textarea>
-      <label class="fl">Files for this meeting (reports, spreadsheets, notes, decks as PDF)</label>
-      <div class="row"><button class="btn" id="bFiles">Attach files</button><span id="bFileList" class="row"></span></div>
-      <label class="fl">Latest updates (anything new that must be in the briefing)</label>
-      <div class="row" style="flex-wrap:nowrap"><input id="bUpd" placeholder="e.g. CRM migration is 70% done, blocked on data mapping until Friday"><button class="btn" id="bUpdAdd">Add</button></div>
-      <ul id="bUpdList" class="ulist"></ul>
-      <div class="row" style="margin-top:14px"><button class="btn pri" id="bGen">Prepare my brief</button><span class="hint" id="bMsg"></span></div></div>
+    <div class="card"><h3>Prepare for a meeting</h3><p class="sub">Three quick steps, all optional except step 1. Your brain uses this in every reply. In a hurry? Press <b>Skip and start</b> at the bottom.</p>
+      <div class="pstep"><span class="pnum">1</span><div class="pbody"><b>Which meeting?</b><small class="muted">Pick a saved meeting to continue it, or start a new one.</small>
+        <div class="row" style="margin-top:8px"><select id="briefPick" style="max-width:340px"></select><button class="btn sm" id="bNew">New meeting</button><button class="btn sm" id="bDel">Delete</button></div>
+        <textarea id="bDesc" rows="3" style="margin-top:8px" placeholder="What is it about? e.g. Weekly performance review with my CEO. We cover this week's numbers, risks and what I need from him."></textarea></div></div>
+      <div class="pstep"><span class="pnum">2</span><div class="pbody"><b>Add what you have <em class="opt">optional</em></b><small class="muted">Reports, spreadsheets, notes or decks (PDF). I read them so answers use your real numbers.</small>
+        <div class="row" style="margin-top:8px"><button class="btn" id="bFiles">Attach files</button><span id="bFileList" class="row"></span></div></div></div>
+      <div class="pstep"><span class="pnum">3</span><div class="pbody"><b>Anything new since last time? <em class="opt">optional</em></b><small class="muted">One line each. These go straight into the briefing.</small>
+        <div class="row" style="flex-wrap:nowrap;margin-top:8px"><input id="bUpd" placeholder="e.g. CRM migration is 70% done, blocked on data mapping until Friday"><button class="btn" id="bUpdAdd">Add</button></div>
+        <ul id="bUpdList" class="ulist"></ul></div></div>
+      <div class="row" style="margin-top:16px"><button class="btn pri" id="bGen">Build my briefing</button><button class="btn" id="bSkip">Skip and start</button><span class="hint" id="bMsg"></span></div></div>
     <div id="briefOut"></div>
   </div></section>
 
@@ -85,7 +88,7 @@
     <label class="fl">Your answer</label><textarea id="pAns" rows="4" placeholder="Type it, or press the mic and say it"></textarea>
     <div class="row" style="margin-top:10px"><button class="btn" id="pMic">🎤 Speak answer</button><button class="btn pri" id="pGo">Give feedback</button></div><label class="fl">Feedback</label><div id="pFb" class="pq"></div></div></div></section>
 
-  <section id="v-history" class="page hidden"><div class="wrap"><div class="card"><h3>Past meetings</h3><p class="sub">Their notes feed your memory when "Use my memory" is on.</p><div id="hist"></div></div></div></section>
+  <section id="v-history" class="page hidden"><div class="wrap"><div class="card"><h3>Past meetings</h3><p class="sub">Every meeting is kept for life on your storage, by month and day. Ask your brain about any of them, even months later: "what did we discuss with the CEO 30 days ago?" Delete any meeting, or erase everything, whenever you want.</p><div class="row" style="margin-bottom:10px"><input id="histQ" placeholder="Search meetings by name or month" style="flex:1"><button class="btn sm" id="histErase">Erase all…</button></div><div id="hist"></div></div></div></section>
   </div>
 </div>
 
@@ -112,18 +115,42 @@
 
 <div id="acct" class="modal hidden"><div class="sheet" style="max-width:560px">
   <h2>Account, plan and data</h2>
-  <div class="plancard"><div class="ph"><b>Free plan</b><span class="muted" id="acVer"></span></div>
-    <p class="muted" style="font-size:13px;margin:6px 0 10px">Everything is included while we launch. Team and company plans (a company-managed AI, admin controls, shared memory) will be listed here when they open.</p>
-    <button class="btn" id="acPlans">See plans on the website</button></div>
-  <h3 style="margin:14px 0 4px;font-size:15px">Which AI to use</h3>
-  <p id="acClaude" class="muted"></p>
-  <div class="row"><select id="acMode" style="flex:1"><option value="cli">Claude, signed in on this computer (no key)</option><option value="anthropic">Claude with my Anthropic API key</option><option value="openai">Another AI: OpenAI, Azure, company gateway, or local</option></select></div>
-  <div id="acPanCli" class="muted" style="font-size:13px;margin-top:8px">Uses the Claude app you already signed in to on this computer. Nothing to paste.</div>
-  <div id="acPanAnth" class="hidden" style="margin-top:8px">
-    <div class="row"><input id="acKey" type="password" placeholder="Anthropic API key (sk-ant-...)" autocomplete="off" style="flex:1"><button class="btn pri" id="acSave">Save and test</button><button class="btn" id="acRemove">Remove</button></div>
-    <p class="muted" style="font-size:13px">Encrypted with your computer's keychain and sent only to Anthropic. Get one at console.anthropic.com.</p>
+  <div class="plancard">
+    <div class="row" style="justify-content:space-between"><b style="font-size:17px">Free plan</b><span class="muted">Version <span id="acVer"></span></span></div>
+    <p class="muted" style="margin:6px 0 10px">Every feature is included. Up to 10 meetings a month, and no limit at all for your first month.</p>
+    <div class="meter"><div id="usBar"></div></div><p id="usTxt" class="muted" style="margin:6px 0 10px"></p>
+    <div class="meter"><div id="stBar" class="st"></div></div><p id="stTxt" class="muted" style="margin:6px 0 10px"></p>
+    <button class="btn" id="acPlans">See all plans and upgrades</button>
   </div>
-  <div id="acPanOai" class="hidden" style="margin-top:8px">
+  <h3 style="margin:14px 0 4px;font-size:15px">Connect your AI</h3>
+  <p id="acClaude" class="muted"></p>
+  <div id="aiCards" class="aicards"></div>
+  <select id="acMode" class="hidden"><option value="cli">cli</option><option value="codex">codex</option><option value="anthropic">anthropic</option><option value="openai">openai</option></select>
+  <div id="acPanCli" class="aipan hidden">
+    <b>Use your Claude subscription (Pro or Max). No key to copy.</b>
+    <ol class="steps">
+      <li><span>Install Claude on this computer. Open <b id="termName">Terminal</b>, paste this, press Enter.</span><div class="cmd"><code id="cliCmd"></code><button class="btn sm" data-copy="cliCmd">Copy</button></div></li>
+      <li><span>In the same window type <code>claude</code>, press Enter, and sign in with your Claude account in the browser that opens.</span></li>
+      <li><span>Come back here and press the button.</span><div class="row"><button class="btn pri" id="cliCheck">Check and use Claude</button><span id="cliMsg" class="muted"></span></div></li>
+    </ol>
+  </div>
+  <div id="acPanCodex" class="aipan hidden">
+    <b>Use your ChatGPT subscription (Plus, Pro or Business). No key to copy.</b>
+    <ol class="steps">
+      <li><span>Install the Codex tool (needs <b>Node.js</b> from nodejs.org). Open <b class="termName2">Terminal</b>, paste this, press Enter.</span><div class="cmd"><code id="cdxCmd">npm install -g @openai/codex</code><button class="btn sm" data-copy="cdxCmd">Copy</button></div><small class="muted">On a Mac with Homebrew you can run <code>brew install --cask codex</code> instead.</small></li>
+      <li><span>Sign in with your ChatGPT account. Paste this, press Enter, and choose <b>Sign in with ChatGPT</b>.</span><div class="cmd"><code id="cdxLogin">codex login</code><button class="btn sm" data-copy="cdxLogin">Copy</button></div></li>
+      <li><span>Come back here and press the button.</span><div class="row"><button class="btn pri" id="cdxCheck">Check and use ChatGPT</button><span id="cdxMsg" class="muted"></span></div></li>
+    </ol>
+    <p class="muted" style="font-size:12.5px">Replies through ChatGPT sign-in are a little slower than an API key. For the fastest live answers, use an API key.</p>
+  </div>
+  <div id="acPanAnth" class="aipan hidden">
+    <b>Use your own Anthropic API key (fastest for live answers).</b>
+    <div class="row" style="margin-top:8px"><input id="acKey" type="password" placeholder="Anthropic API key (sk-ant-...)" autocomplete="off" style="flex:1"><button class="btn pri" id="acSave">Save and test</button><button class="btn" id="acRemove">Remove</button></div>
+    <p class="muted" style="font-size:13px">Get one at console.anthropic.com, Settings, API keys. It is encrypted with your computer's keychain and sent only to Anthropic.</p>
+  </div>
+  <div id="acPanOai" class="aipan hidden">
+    <b>Use OpenAI, your company's AI, or an AI on this computer.</b>
+    <div class="row" style="margin:8px 0"><button class="btn sm" id="oaPreOpenai">OpenAI</button><button class="btn sm" id="oaPreOllama">Ollama (on this computer)</button><button class="btn sm" id="oaPreLm">LM Studio</button></div>
     <label class="fl">AI address</label><input id="oaUrl" placeholder="https://api.openai.com/v1" autocomplete="off" style="width:100%">
     <label class="fl">Model name</label><input id="oaModel" placeholder="e.g. gpt-4.1" autocomplete="off" style="width:100%">
     <label class="fl">Faster model for quick tasks (optional)</label><input id="oaFast" placeholder="e.g. gpt-4.1-mini" autocomplete="off" style="width:100%">
@@ -143,7 +170,7 @@
   <button class="btn hidden" id="acOut">Sign out and switch account</button>
   <h3 style="margin:18px 0 4px;font-size:15px">Updates</h3>
   <p id="acUpd" class="muted"></p>
-  <div class="row"><button class="btn" id="acCheck">Check for updates</button><button class="btn pri hidden" id="acInstall">Download update</button></div>
+  <div class="row"><button class="btn" id="acCheck">Check for updates</button><button class="btn pri hidden" id="acInstall">Update now</button><button class="btn hidden" id="acManual">Download manually</button></div>
   <p id="acMsg" class="muted" role="status"></p>
   <div class="row" style="justify-content:flex-end"><button class="btn" id="acClose">Close</button></div>
 </div></div>
@@ -155,9 +182,14 @@
   <div id="pickOld" class="hidden"><label class="fl">Anything new since last time? (optional)</label><input id="pickUpd" placeholder="e.g. CRM migration is now 90% done, blocked on one approval" style="width:100%"></div>
   <div id="pickNew" class="hidden"><label class="fl">What is this meeting about?</label><textarea id="pickDesc" rows="3" placeholder="e.g. Weekly review with my CEO. We cover this week's numbers, risks and what I need from him." style="width:100%"></textarea></div>
   <p id="pickMsg" class="muted" role="status"></p>
-  <div class="row" style="justify-content:space-between;margin-top:8px"><button class="btn" id="pickNone" title="Transcribe without a brief">No brief</button><span class="row"><button class="btn" id="pickCancel">Cancel</button><button class="btn pri" id="pickGo">Continue</button></span></div>
+  <div class="row" style="justify-content:space-between;margin-top:8px"><button class="btn" id="pickNone" title="Start now and transcribe without preparing">Skip preparation</button><span class="row"><button class="btn" id="pickCancel">Cancel</button><button class="btn hidden" id="pickPrep">Prepare in detail first</button><button class="btn pri" id="pickGo">Start meeting</button></span></div>
 </div></div>
 
+<div id="endAsk" class="modal hidden"><div class="sheet" style="max-width:460px">
+  <h2>Pause or end this meeting?</h2>
+  <p><b>Pause</b> keeps this meeting open so you can continue it. <b>End meeting</b> saves it, writes the summary, and the next Start is a new meeting.</p>
+  <div class="row" style="justify-content:flex-end;margin-top:14px"><button class="btn" id="endKeep">Keep going</button><button class="btn" id="endPause">Pause</button><button class="btn pri" id="endDone">End meeting</button></div>
+</div></div>
 <div id="consent" class="modal hidden"><div class="sheet" style="max-width:520px">
   <h2>Before you start</h2>
   <p>Meeting Brain transcribes this call on your computer and sends the text (not audio) to your own Claude account for translation and replies. This window stays visible on screen share and recordings.</p>

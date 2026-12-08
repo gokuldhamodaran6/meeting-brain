@@ -10,6 +10,7 @@ function save(next) { cfg = { ...cfg, ...next }; if (DIR) fs.writeFileSync(path.
 function mode() {
   if (cfg.mode === 'openai' && cfg.baseUrl) return 'openai';
   if (cfg.mode === 'cli') return 'cli';
+  if (cfg.mode === 'codex') return 'codex';
   if (cfg.mode === 'anthropic' || secrets.get('anthropic')) return secrets.get('anthropic') ? 'anthropic' : 'cli';
   return 'cli';
 }

@@ -67,6 +67,7 @@ function run(prompt, opts = {}) {
   const prov = require('./providers');
   const m = prov.mode();
   if (m === 'openai') return require('./openai').run(prompt, opts, prov.openaiCfg());
+  if (m === 'codex') return require('./codex').run(prompt, opts);
   const api = require('./anthropic');
   if (m === 'anthropic' && api.enabled()) return api.run(prompt, opts);
   return new Promise((resolve, reject) => {
@@ -120,6 +121,7 @@ function extractJson(s) {
 async function check() {
   const prov = require('./providers'), m = prov.mode();
   if (m === 'openai') return require('./openai').check(prov.openaiCfg());
+  if (m === 'codex') return require('./codex').check();
   if (m === 'anthropic' && require('./anthropic').enabled()) return require('./anthropic').check();
   try { await run('Reply with the single word: ok', { model: 'haiku', system: 'Reply exactly as asked.', timeoutMs: 45000 }); return { ok: true }; }
   catch (e) { return { ok: false, error: e.message }; }
