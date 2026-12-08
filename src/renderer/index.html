@@ -103,10 +103,22 @@
 
 <div id="acct" class="modal hidden"><div class="sheet" style="max-width:560px">
   <h2>Account and data</h2>
-  <h3 style="margin:14px 0 4px;font-size:15px">Claude connection</h3>
+  <h3 style="margin:14px 0 4px;font-size:15px">Which AI to use</h3>
   <p id="acClaude" class="muted"></p>
-  <div class="row"><input id="acKey" type="password" placeholder="Paste your Anthropic API key (sk-ant-...)" autocomplete="off" style="flex:1"><button class="btn pri" id="acSave">Save key</button><button class="btn" id="acRemove">Remove</button></div>
-  <p class="muted" style="font-size:13px">Your key is encrypted with your computer's keychain and sent only to Anthropic. Get one at console.anthropic.com. Without a key the app uses the Claude CLI you signed in to.</p>
+  <div class="row"><select id="acMode" style="flex:1"><option value="cli">Claude, signed in on this computer (no key)</option><option value="anthropic">Claude with my Anthropic API key</option><option value="openai">Another AI: OpenAI, Azure, company gateway, or local</option></select></div>
+  <div id="acPanCli" class="muted" style="font-size:13px;margin-top:8px">Uses the Claude app you already signed in to on this computer. Nothing to paste.</div>
+  <div id="acPanAnth" class="hidden" style="margin-top:8px">
+    <div class="row"><input id="acKey" type="password" placeholder="Anthropic API key (sk-ant-...)" autocomplete="off" style="flex:1"><button class="btn pri" id="acSave">Save and test</button><button class="btn" id="acRemove">Remove</button></div>
+    <p class="muted" style="font-size:13px">Encrypted with your computer's keychain and sent only to Anthropic. Get one at console.anthropic.com.</p>
+  </div>
+  <div id="acPanOai" class="hidden" style="margin-top:8px">
+    <label class="fl">AI address</label><input id="oaUrl" placeholder="https://api.openai.com/v1" autocomplete="off" style="width:100%">
+    <label class="fl">Model name</label><input id="oaModel" placeholder="e.g. gpt-4.1" autocomplete="off" style="width:100%">
+    <label class="fl">Faster model for quick tasks (optional)</label><input id="oaFast" placeholder="e.g. gpt-4.1-mini" autocomplete="off" style="width:100%">
+    <label class="fl">Key (leave empty for a model on your own computer)</label><input id="oaKey" type="password" placeholder="API key" autocomplete="off" style="width:100%">
+    <div class="row" style="margin-top:8px"><button class="btn pri" id="oaSave">Save and test</button><button class="btn" id="oaRemove">Remove</button></div>
+    <p class="muted" style="font-size:13px">Works with OpenAI, Azure OpenAI, your company's AI gateway, LiteLLM, Ollama and LM Studio. Web lookups need Claude. Your key stays in your keychain.</p>
+  </div>
   <h3 style="margin:18px 0 4px;font-size:15px">Your data</h3>
   <p id="acData" class="muted"></p>
   <div class="row"><button class="btn" id="acOpen">Open data folder</button></div>

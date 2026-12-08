@@ -1,7 +1,7 @@
 // Anonymous product events for the funnel. Never includes transcript text, audio, file contents or replies.
 // Off when the user turns it off, or when no backend is configured.
 const crypto = require('crypto');
-const ALLOWED = new Set(['install', 'app_open', 'onboarded', 'brief_generated', 'meeting_started', 'meeting_ended', 'reply_used', 'script_used', 'practice_used', 'claude_connected', 'update_installed', 'signed_in']);
+const ALLOWED = new Set(['install', 'app_open', 'onboarded', 'brief_generated', 'meeting_started', 'meeting_ended', 'reply_used', 'script_used', 'practice_used', 'claude_connected', 'ai_connected', 'update_installed', 'signed_in']);
 const PROPS = new Set(['version', 'platform', 'stt', 'minutes', 'lang_count']);
 function clean(name, props = {}) {
   if (!ALLOWED.has(name)) return null;

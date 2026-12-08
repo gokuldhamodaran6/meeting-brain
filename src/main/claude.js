@@ -64,8 +64,11 @@ function parseLine(line) {
  * opts: { model, system, tools, onDelta, signal, timeoutMs }
  */
 function run(prompt, opts = {}) {
+  const prov = require('./providers');
+  const m = prov.mode();
+  if (m === 'openai') return require('./openai').run(prompt, opts, prov.openaiCfg());
   const api = require('./anthropic');
-  if (api.enabled()) return api.run(prompt, opts);
+  if (m === 'anthropic' && api.enabled()) return api.run(prompt, opts);
   return new Promise((resolve, reject) => {
     const systemFile = sysFile(opts.system || 'You are a helpful assistant.');
     const args = buildArgs({ model: opts.model, systemFile, tools: opts.tools });
@@ -115,7 +118,9 @@ function extractJson(s) {
 }
 
 async function check() {
-  if (require('./anthropic').enabled()) return require('./anthropic').check();
+  const prov = require('./providers'), m = prov.mode();
+  if (m === 'openai') return require('./openai').check(prov.openaiCfg());
+  if (m === 'anthropic' && require('./anthropic').enabled()) return require('./anthropic').check();
   try { await run('Reply with the single word: ok', { model: 'haiku', system: 'Reply exactly as asked.', timeoutMs: 45000 }); return { ok: true }; }
   catch (e) { return { ok: false, error: e.message }; }
 }

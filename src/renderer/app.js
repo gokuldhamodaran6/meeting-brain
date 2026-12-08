@@ -481,10 +481,15 @@ $('#scriptOpen').onclick = async () => { try { const r = await mb.call('script:o
 const acMsg = (t, bad) => { $('#acMsg').textContent = t || ''; $('#acMsg').style.color = bad ? 'var(--bad, #ff7a70)' : ''; };
 const UPD = { idle: 'Updates are checked automatically.', dev: 'Updates run in the installed app.', off: 'No update server is set yet.', checking: 'Checking...', current: 'You have the latest version.', downloading: 'Downloading an update...', ready: 'An update is ready.', error: 'Could not check for updates.' };
 function showUpd(u) { $('#acUpd').textContent = (UPD[u.state] || '') + (u.version ? ' Version ' + u.version + '.' : '') + (u.note ? ' ' + u.note : ''); $('#acInstall').classList.toggle('hidden', u.state !== 'ready'); }
+function acPanel(m) { $('#acPanCli').classList.toggle('hidden', m !== 'cli'); $('#acPanAnth').classList.toggle('hidden', m !== 'anthropic'); $('#acPanOai').classList.toggle('hidden', m !== 'openai'); }
 async function acRefresh() {
   const c = await mb.call('claude:status');
-  $('#acClaude').textContent = c.mode === 'key' ? 'Connected with your API key.' : (c.cli ? 'Using the Claude CLI you signed in to.' : 'Not connected. Paste an API key below.');
-  $('#acSave').disabled = !c.canStoreKey; if (!c.canStoreKey) acMsg('This computer cannot encrypt secrets, so keys cannot be saved.', true);
+  const label = { cli: c.cli ? 'Using the Claude you signed in to on this computer.' : 'Claude is not found on this computer. Pick another option below.', anthropic: 'Using Claude with your API key.', openai: 'Using your AI: ' + c.model + ' at ' + c.baseUrl }[c.mode];
+  $('#acClaude').textContent = (c.locked ? 'Set by your company. ' : '') + label;
+  $('#acMode').value = c.mode; $('#acMode').disabled = c.locked; acPanel(c.mode);
+  for (const id of ['acSave', 'acRemove', 'oaSave', 'oaRemove', 'acKey', 'oaUrl', 'oaModel', 'oaFast', 'oaKey']) $('#' + id).disabled = c.locked || (!c.canStoreKey && ['acSave', 'acKey', 'oaKey'].includes(id));
+  $('#oaUrl').value = c.baseUrl || ''; $('#oaModel').value = c.model || ''; $('#oaFast').value = c.fastModel || ''; $('#oaKey').placeholder = c.hasOpenaiKey ? 'Key saved. Type to replace.' : 'API key';
+  if (!c.canStoreKey) acMsg('This computer cannot encrypt secrets, so keys cannot be saved.', true);
   const d = await mb.call('data:info'); $('#acData').textContent = d.path + '  (' + (d.bytes / 1048576).toFixed(1) + ' MB)';
   const a = await mb.call('auth:status');
   $('#acAuth').textContent = !a.configured ? 'Sign-in is not switched on yet. The app works fully without an account.' : a.signedIn ? 'Signed in as ' + a.email : 'Sign in to sync settings across your computers when that launches.';
@@ -493,8 +498,11 @@ async function acRefresh() {
 }
 $('#openAcct').onclick = () => { $('#settings').classList.add('hidden'); $('#acct').classList.remove('hidden'); acMsg(''); acRefresh().catch((e) => acMsg(e.message, true)); };
 $('#acClose').onclick = () => $('#acct').classList.add('hidden');
+$('#acMode').onchange = async () => { const m = $('#acMode').value; acPanel(m); if (m === 'cli') { try { await mb.call('provider:useCli'); acMsg('Using the Claude on this computer.'); acRefresh(); } catch (e) { acMsg(e.message, true); } } };
+$('#oaSave').onclick = async () => { acMsg('Testing your AI...'); try { await mb.call('provider:saveOpenai', { baseUrl: $('#oaUrl').value, model: $('#oaModel').value, fastModel: $('#oaFast').value, key: $('#oaKey').value }); $('#oaKey').value = ''; acMsg('Connected. Your AI answered.'); status('Your AI is connected.'); acRefresh(); } catch (e) { acMsg(e.message, true); } };
+$('#oaRemove').onclick = async () => { try { await mb.call('provider:removeOpenai'); acMsg('Removed.'); acRefresh(); } catch (e) { acMsg(e.message, true); } };
 $('#acSave').onclick = async () => { acMsg('Checking the key...'); try { await mb.call('claude:saveKey', { key: $('#acKey').value }); $('#acKey').value = ''; acMsg('Key saved and working.'); status('Claude is connected.'); acRefresh(); } catch (e) { acMsg(e.message, true); } };
-$('#acRemove').onclick = async () => { await mb.call('claude:removeKey'); acMsg('Key removed.'); acRefresh(); };
+$('#acRemove').onclick = async () => { try { await mb.call('claude:removeKey'); acMsg('Key removed.'); acRefresh(); } catch (e) { acMsg(e.message, true); } };
 $('#acOpen').onclick = () => mb.call('data:open');
 $('#acSend').onclick = async () => { try { await mb.call('auth:sendCode', { email: $('#acEmail').value }); $('#acCodeRow').classList.remove('hidden'); acMsg('Code sent. Check your email.'); } catch (e) { acMsg(e.message, true); } };
 $('#acVerify').onclick = async () => { try { await mb.call('auth:verify', { email: $('#acEmail').value, code: $('#acCode').value }); acMsg('Signed in.'); acRefresh(); } catch (e) { acMsg(e.message, true); } };

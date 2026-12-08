@@ -15,6 +15,8 @@ const telemetry = require('./telemetry');
 const auth = require('./auth');
 const updater = require('./updater');
 const anthropic = require('./anthropic');
+const providers = require('./providers');
+const openai = require('./openai');
 
 let win = null, stt = null;
 const pending = new Map();
@@ -67,6 +69,7 @@ app.whenReady().then(() => {
   store.init(app.getPath('userData'));
   secrets.init(app.getPath('userData'), require('electron').safeStorage);
   config.load(app.getPath('userData'));
+  providers.init(app.getPath('userData'));
   let st0 = store.getSettings();
   if (!st0.deviceId) st0 = store.setSettings({ deviceId: telemetry.newDeviceId(), firstRun: new Date().toISOString() }), telemetry.track('install', { version: app.getVersion(), platform: process.platform });
   telemetry.init({ config: () => config.get(), settings: () => store.getSettings(), deviceId: () => store.getSettings().deviceId, version: app.getVersion() });
@@ -104,16 +107,29 @@ h('win:overlay', ({ on }) => {
   return true;
 });
 h('claude:check', () => claude.check());
-h('claude:status', () => ({ mode: anthropic.enabled() ? 'key' : 'cli', cli: !!claude.findClaude(true), canStoreKey: secrets.available() }));
+h('claude:status', () => ({ ...providers.get(), cli: !!claude.findClaude(true), canStoreKey: secrets.available() }));
 h('claude:saveKey', async ({ key }) => {
+  if (providers.locked()) throw new Error('Your company has set the AI for this app. Ask your admin to change it.');
   key = String(key || '').trim();
   if (!/^sk-ant-[A-Za-z0-9_\-]{20,}$/.test(key)) throw new Error('That does not look like an Anthropic API key. It starts with sk-ant-.');
-  const had = secrets.get('anthropic'); secrets.set('anthropic', key);
+  const had = secrets.get('anthropic'); secrets.set('anthropic', key); const prev = providers.get().mode; providers.save({ mode: 'anthropic' });
   const c = await anthropic.check();
-  if (!c.ok) { if (had) secrets.set('anthropic', had); else secrets.del('anthropic'); throw new Error(c.error); }
-  telemetry.track('claude_connected'); return { mode: 'key' };
+  if (!c.ok) { if (had) secrets.set('anthropic', had); else secrets.del('anthropic'); providers.save({ mode: prev }); throw new Error(c.error); }
+  telemetry.track('claude_connected'); return { mode: 'anthropic' };
 });
-h('claude:removeKey', () => { secrets.del('anthropic'); return { mode: 'cli' }; });
+h('claude:removeKey', () => { if (providers.locked()) throw new Error('Your company has set the AI for this app.'); secrets.del('anthropic'); providers.save({ mode: 'cli' }); return { mode: 'cli' }; });
+h('provider:useCli', () => { if (providers.locked()) throw new Error('Your company has set the AI for this app.'); providers.save({ mode: 'cli' }); return providers.get(); });
+h('provider:saveOpenai', async ({ baseUrl, model, fastModel, key }) => {
+  if (providers.locked()) throw new Error('Your company has set the AI for this app. Ask your admin to change it.');
+  baseUrl = openai.cleanBase(baseUrl); model = String(model || '').trim(); if (!model) throw new Error('Enter the model name.');
+  const had = secrets.get('openai'), prev = { ...providers.get() };
+  if (key && String(key).trim()) secrets.set('openai', String(key).trim());
+  const next = { mode: 'openai', baseUrl, model, fastModel: String(fastModel || '').trim() }; providers.save(next);
+  const c = await openai.check(providers.openaiCfg());
+  if (!c.ok) { providers.save({ mode: prev.mode, baseUrl: prev.baseUrl, model: prev.model, fastModel: prev.fastModel }); if (key) { if (had) secrets.set('openai', had); else secrets.del('openai'); } throw new Error(c.error); }
+  telemetry.track('ai_connected'); return providers.get();
+});
+h('provider:removeOpenai', () => { if (providers.locked()) throw new Error('Your company has set the AI for this app.'); secrets.del('openai'); providers.save({ mode: 'cli', baseUrl: '', model: '', fastModel: '' }); return providers.get(); });
 h('data:info', () => { const d = app.getPath('userData'); let bytes = 0; const walk = (p) => { for (const e of fs.readdirSync(p, { withFileTypes: true })) { const f = path.join(p, e.name); try { e.isDirectory() ? walk(f) : (bytes += fs.statSync(f).size); } catch {} } }; try { walk(d); } catch {} return { path: d, bytes }; });
 h('data:open', () => shell.openPath(app.getPath('userData')));
 h('auth:status', () => auth.status());
