@@ -3,7 +3,7 @@
 // API keys and the speech models never move: keys stay in the OS keychain, models stay local.
 const fs = require('fs');
 const path = require('path');
-const FILES = ['settings.json', 'knowledge.json', 'briefs.json', 'digests.json', 'profile.json'];
+const FILES = ['settings.json', 'knowledge.json', 'briefs.json', 'digests.json', 'profile.json', 'voices.json'];
 const POINTER = 'location.json';
 const FOLDER = 'Meeting Brain Data';
 

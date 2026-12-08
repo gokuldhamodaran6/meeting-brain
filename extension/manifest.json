@@ -1,0 +1,14 @@
+{
+  "manifest_version": 3,
+  "name": "Meeting Brain for email",
+  "version": "1.0.0",
+  "description": "Write and revise emails in Gmail and Outlook on the web using your Meeting Brain memory. You review and press Send yourself.",
+  "icons": { "16": "icons/16.png", "48": "icons/48.png", "128": "icons/128.png" },
+  "action": { "default_popup": "popup.html", "default_title": "Meeting Brain" },
+  "background": { "service_worker": "background.js" },
+  "permissions": ["storage"],
+  "host_permissions": ["http://127.0.0.1:47821/*"],
+  "content_scripts": [
+    { "matches": ["https://mail.google.com/*", "https://outlook.office.com/*", "https://outlook.office365.com/*", "https://outlook.live.com/*"], "js": ["content.js"], "run_at": "document_idle" }
+  ]
+}

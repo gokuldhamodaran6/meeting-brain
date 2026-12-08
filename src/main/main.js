@@ -67,6 +67,7 @@ function startStt() {
 }
 
 app.whenReady().then(() => {
+  try { setTimeout(() => bridgeStart(), 500); } catch {}
   store.init(location.resolve(app.getPath('userData')));
   secrets.init(app.getPath('userData'), require('electron').safeStorage);
   config.load(app.getPath('userData'));
@@ -148,6 +149,11 @@ h('provider:saveOpenai', async ({ baseUrl, model, fastModel, key }) => {
 h('provider:removeOpenai', () => { if (providers.locked()) throw new Error('Your company has set the AI for this app.'); secrets.del('openai'); providers.save({ mode: 'cli', baseUrl: '', model: '', fastModel: '' }); return providers.get(); });
 h('data:info', () => { const d = location.resolve(app.getPath('userData')); let bytes = 0; const walk = (p) => { for (const e of fs.readdirSync(p, { withFileTypes: true })) { const f = path.join(p, e.name); try { e.isDirectory() ? walk(f) : (bytes += fs.statSync(f).size); } catch {} } }; try { walk(d); } catch {} return { path: d, bytes, custom: d !== app.getPath('userData'), local: app.getPath('userData') }; });
 h('usage:get', () => { const st = store.getSettings(); let installedAt = st.installedAt; if (!installedAt) { installedAt = new Date().toISOString(); store.setSettings({ installedAt }); } const a = auth.status(); return require('./usage').compute({ installedAt, sessions: store.listSessions(), owner: !!(a && a.email && a.email.toLowerCase() === 'gokuldhamodaran6@gmail.com') }); });
+function bridgeToken() { let t = store.getSettings().bridgeToken; if (!t) { t = 'mbx_' + require('crypto').randomBytes(18).toString('hex'); store.setSettings({ bridgeToken: t }); } return t; }
+function bridgeStart() { const bridge = require('./bridge'), email = require('./email'); if (store.getSettings().bridgeOn === false) return bridge.stop(); bridge.start({ version: () => app.getVersion(), aiReady: async () => (await claude.check()).ok === true, draft: (x) => email.draftEmail(x) }, bridgeToken()); }
+h('bridge:info', () => ({ on: store.getSettings().bridgeOn !== false, running: require('./bridge').running(), port: require('./bridge').PORT, token: bridgeToken() }));
+h('bridge:set', ({ on }) => { store.setSettings({ bridgeOn: !!on }); bridgeStart(); return true; });
+h('bridge:reset', () => { store.setSettings({ bridgeToken: '' }); bridgeStart(); return { token: bridgeToken() }; });
 h('data:open', () => shell.openPath(location.resolve(app.getPath('userData'))));
 h('storage:choose', async () => { const r = await dialog.showOpenDialog(win, { title: 'Choose a folder in your cloud storage (iCloud Drive, Dropbox, OneDrive, Google Drive) or any folder', properties: ['openDirectory', 'createDirectory'] }); return r.canceled ? null : r.filePaths[0]; });
 const relaunchSoon = () => setTimeout(() => { app.relaunch(); app.exit(0); }, 700);
@@ -168,13 +174,16 @@ h('settings:get', () => store.getSettings());
 h('settings:set', (p) => { const s = store.setSettings(p); if ('pinOnTop' in p || 'opacity' in p) applyPin(s); return s; });
 
 h('stt:load', ({ model }) => { startStt(); stt.postMessage({ type: 'load', model }); return true; });
-h('speaker:reset', () => { book.reset(); return true; });
+h('speaker:reset', () => { book.reset(store.getVoices()); return book.names(); });
+h('speaker:name', ({ idx, name }) => { const v = book.setName(idx, name); if (v) store.saveVoice(v); return book.names(); });
+h('speaker:voices', () => store.getVoices().map((v) => ({ name: v.name, n: v.n })));
+h('speaker:forget', ({ name }) => { store.deleteVoice(name); return true; });
 h('stt:transcribe', ({ audio, model, language, embed, instant }) => new Promise((resolve) => {
   startStt();
   const id = sttSeq++; pending.set(id, { resolve });
   stt.postMessage({ type: 'transcribe', id, audio, model, language, embed: !!embed, instant: !!instant });
   setTimeout(() => { if (pending.has(id)) { pending.delete(id); resolve({ text: '', error: 'timeout' }); } }, 60000);
-}).then((m) => { if (m.error && !m.text) throw new Error(m.error); const speaker = embed && m.text ? book.assign(m.embedding, audio.length / 16000) : null; return { text: m.text, english: m.english || '', speaker, count: book.spk.length }; }));
+}).then((m) => { if (m.error && !m.text) throw new Error(m.error); const speaker = embed && m.text ? book.assign(m.embedding, audio.length / 16000) : null; return { text: m.text, english: m.english || '', speaker, count: book.spk.length, names: book.names() }; }));
 
 h('interview:check', ({ lines }) => looksLikeInterview(lines));
 h('brain:analyze', ({ text, ctx }) => brain.analyze(text, ctx));

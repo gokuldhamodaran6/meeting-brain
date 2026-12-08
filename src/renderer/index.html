@@ -66,6 +66,7 @@
   </section>
 
   <section id="v-memory" class="page hidden"><div class="wrap">
+    <div class="card"><h3>Voices I recognise</h3><p class="sub">In a meeting, click a speaker's name and type who it is. Next time, I will name that voice on my own. Voiceprints stay on your computer.</p><div id="voiceList"></div></div>
     <div class="card"><h3>Every meeting, by year, month and day</h3><p class="sub">Kept for life. Ask your brain about any of them, even months later.</p><div id="timeline"></div></div>
     <div class="card"><h3>Your brain card</h3><p class="sub">What the app knows about you. Every reply is written from this, so it sounds like you and never invents your experience.</p>
       <div id="brainCard" class="brain-card"></div>
@@ -159,6 +160,10 @@
     <div class="row" style="margin-top:8px"><button class="btn pri" id="oaSave">Save and test</button><button class="btn" id="oaRemove">Remove</button></div>
     <p class="muted" style="font-size:13px">Works with OpenAI, Azure OpenAI, your company's AI gateway, LiteLLM, Ollama and LM Studio. Web lookups need Claude. Your key stays in your keychain.</p>
   </div>
+  <h3 style="margin:18px 0 4px;font-size:15px">Email extension (Chrome)</h3>
+  <p class="muted" style="font-size:13px">Write and revise emails in Gmail or Outlook on the web using your brain. Install the extension, then paste this code into it once. The code only works on this computer.</p>
+  <div class="cmd"><code id="bridgeCode">...</code><button class="btn sm" data-copy="bridgeCode">Copy</button></div>
+  <div class="row" style="margin-top:8px"><label class="row" style="gap:6px"><input type="checkbox" id="bridgeOn"> Allow the extension to talk to this app</label><button class="btn sm" id="bridgeReset">New code</button><span id="bridgeMsg" class="muted"></span></div>
   <h3 style="margin:18px 0 4px;font-size:15px">Where your data is saved</h3>
   <p id="acData" class="muted"></p>
   <p class="muted" style="font-size:13px">Briefs, memory, meeting history and settings. API keys never leave your computer's keychain. Nothing is uploaded by us.</p>

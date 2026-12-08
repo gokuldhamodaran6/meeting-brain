@@ -61,4 +61,7 @@ function usage() {
   return { sessionsBytes: sess, knowledgeBytes: size(f('knowledge.json')), digestBytes: size(f('digests.json')), sessions: all.length, rawSessions: raw, compactedSessions: all.length - raw, digests: getDigests().length };
 }
 
-module.exports = { getBriefs, getBrief, saveBrief, deleteBrief, getProfile, setProfile, addFact, getDigests, putDigest, removeDigest, usage, init, getSettings, setSettings, getDocs, addDoc, removeDoc, saveSession, listSessions, getSession, deleteSession, allSessions };
+const getVoices = () => readJson('voices.json', []);
+function saveVoice(v) { const all = getVoices(); const i = all.findIndex((x) => x.name.toLowerCase() === v.name.toLowerCase()); if (i >= 0) { const o = all[i], n = Math.min(40, o.n + 1), w = 1 / n; const c = v.centroid.map((x, k) => o.centroid[k] * (1 - w) + x * w); const m = Math.sqrt(c.reduce((a, b) => a + b * b, 0)) || 1; all[i] = { name: o.name, centroid: c.map((x) => x / m), n }; } else all.push({ name: v.name, centroid: v.centroid, n: 1 }); writeJson('voices.json', all); return all.length; }
+function deleteVoice(name) { writeJson('voices.json', getVoices().filter((x) => x.name.toLowerCase() !== String(name).toLowerCase())); }
+module.exports = { getVoices, saveVoice, deleteVoice, getBriefs, getBrief, saveBrief, deleteBrief, getProfile, setProfile, addFact, getDigests, putDigest, removeDigest, usage, init, getSettings, setSettings, getDocs, addDoc, removeDoc, saveSession, listSessions, getSession, deleteSession, allSessions };

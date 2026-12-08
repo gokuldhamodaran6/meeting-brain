@@ -21,7 +21,7 @@ function view(name) {
   document.querySelectorAll('#tabs button').forEach((b) => { b.classList.toggle('on', b.dataset.t === name); if (b.dataset.t === name) b.querySelector('.dotb')?.remove(); });
   document.querySelectorAll('section').forEach((p) => p.classList.toggle('hidden', p.id !== 'v-' + name));
   { const t = document.querySelector(`#tabs button[data-t="${name}"] span`); if (t && $('#pageTitle')) $('#pageTitle').textContent = t.textContent; }
-  if (name === 'memory') { refreshDocs(); refreshProfile(); refreshHistory(); } if (name === 'history') refreshHistory(); if (name === 'prepare') refreshBriefs();
+  if (name === 'memory') { refreshDocs(); refreshProfile(); refreshHistory(); refreshVoices(); } if (name === 'history') refreshHistory(); if (name === 'prepare') refreshBriefs();
 }
 function dot(name) { const b = document.querySelector(`#tabs button[data-t="${name}"]`); if (b && !b.classList.contains('on') && !b.querySelector('.dotb')) b.insertAdjacentHTML('beforeend', '<span class="dotb"></span>'); }
 function popAt(x, y, html, w = 300) {
@@ -30,7 +30,7 @@ function popAt(x, y, html, w = 300) {
 }
 
 // ---------- who is speaking ----------
-const nameOf = (l) => (l.stream === 'mic' ? 'You' : spkCount >= 2 && l.spk != null ? (spkNames[l.spk] || `Speaker ${l.spk + 1}`) : 'Them');
+const nameOf = (l) => (l.stream === 'mic' ? 'You' : l.spk != null && (spkCount >= 2 || spkNames[l.spk]) ? (spkNames[l.spk] || `Speaker ${l.spk + 1}`) : 'Them');
 const colorOf = (l) => (l.stream === 'mic' ? 'c0' : 'c' + (1 + ((spkCount >= 2 && l.spk != null ? l.spk : 0) % 7)));
 
 // ---------- transcript rendering ----------
@@ -49,7 +49,7 @@ function lineBody(l) {
 function renderLine(l) {
   let el = document.getElementById('l' + l.id);
   const name = nameOf(l), time = new Date(l.ts || Date.now()).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
-  const html = `<div class="avatar ${colorOf(l)}">${esc(initials(name))}</div><div class="mbody"><div class="mmeta"><span class="name" data-spk="${l.stream === 'sys' && l.spk != null && spkCount >= 2 ? l.spk : ''}">${esc(name)}</span><span>${time}</span>${l.lang ? `<span class="chip">${esc(l.lang)}</span>` : ''}${l.stream === 'sys' ? `<button class="reply-btn" data-ans="${l.id}">Draft reply</button>` : ''}</div>${lineBody(l)}</div>`;
+  const html = `<div class="avatar ${colorOf(l)}">${esc(initials(name))}</div><div class="mbody"><div class="mmeta"><span class="name" title="Click to say who this is. I will remember the voice." data-spk="${l.stream === 'sys' && l.spk != null && spkCount >= 2 ? l.spk : ''}">${esc(name)}</span><span>${time}</span>${l.lang ? `<span class="chip">${esc(l.lang)}</span>` : ''}${l.stream === 'sys' ? `<button class="reply-btn" data-ans="${l.id}">Draft reply</button>` : ''}</div>${lineBody(l)}</div>`;
   if (!el) {
     el = document.createElement('div'); el.className = 'msg'; el.id = 'l' + l.id;
     const box = $('#transcript'); const empty = box.querySelector('.empty'); if (empty) empty.remove();
@@ -81,6 +81,7 @@ async function onSegment(label, audio) {
   pendingStt++; if (running) status(`Listening… ${pendingStt > 1 ? pendingStt + ' phrases being transcribed' : ''}`, false, true);
   try {
     const r = await mb.call('stt:transcribe', { audio, model: S.whisper, embed: stream === 'sys', instant: S.instantTranslate !== false && S.target === 'English' });
+    if (r.names) { let ch = false; for (const k in r.names) if (spkNames[k] !== r.names[k]) { spkNames[k] = r.names[k]; ch = true; } if (ch) renderAll(); }
     if (r.count && r.count !== spkCount) { const was = spkCount; spkCount = r.count; if (was < 2 && spkCount >= 2) renderAll(); }
     const text = (r.text || '').replace(/\s+/g, ' ').trim();
     if (!soloChecked && lines.length >= 4 && running) { soloChecked = true; $('#soloHint').classList.toggle('hidden', captures.length > 1); }
@@ -215,8 +216,8 @@ document.addEventListener('click', async (e) => {
   const nm = t.closest('.name');
   if (nm && nm.dataset.spk !== '' && nm.dataset.spk != null) {
     const r = nm.getBoundingClientRect(); const idx = +nm.dataset.spk;
-    popAt(r.left, r.bottom, `<b>Who is this?</b><input id="spkIn" placeholder="Name" value="${esc(spkNames[idx] || '')}" style="margin-top:8px">`, 240);
-    const inp = $('#spkIn'); inp.focus(); inp.onkeydown = (ev) => { if (ev.key === 'Enter') { spkNames[idx] = inp.value.trim(); $('#pop').classList.add('hidden'); renderAll(); } };
+    popAt(r.left, r.bottom, `<b>Who is this?</b><input id="spkIn" placeholder="Name, then Enter" value="${esc(spkNames[idx] || '')}" style="margin-top:8px"><small class="hint" style="display:block;margin-top:6px">I will remember this voice next time.</small>`, 240);
+    const inp = $('#spkIn'); inp.focus(); inp.onkeydown = (ev) => { if (ev.key === 'Enter') { spkNames[idx] = inp.value.trim(); mb.call('speaker:name', { idx, name: spkNames[idx] }).catch(() => {}); $('#pop').classList.add('hidden'); renderAll(); status(spkNames[idx] ? `Got it. I will recognise ${spkNames[idx]}'s voice in future meetings.` : 'Name removed.'); } };
     return;
   }
   const w = t.closest('.w'); if (!w) return;
@@ -285,7 +286,7 @@ async function start(resume) {
     status('Opening microphone and system audio…', false, true);
     const mic = await openMic(); let sys = null;
     try { sys = await openSystemAudio(); } catch (e) { status('Their side is not available (' + e.message + '). Transcribing your microphone only.', true); }
-    captures = []; soloChecked = false; if (!resume) { await mb.call('speaker:reset'); spkCount = 0; spkNames = {}; } newAssembler();
+    captures = []; soloChecked = false; if (!resume) { spkCount = 0; spkNames = (await mb.call('speaker:reset')) || {}; } newAssembler();
     if (sys) { const c = new Capture('Them', sys, onSegment); await c.start(); captures.push(c); }
     const m = new Capture('You', mic, onSegment); await m.start(); captures.push(m);
     if (!(resume && session)) session = { id: 's' + Date.now(), title: (brief && (brief.name || (brief.generated && brief.generated.title))) || 'Meeting ' + new Date().toLocaleString(), startedAt: new Date().toISOString(), lines: [], briefId: brief && brief.id };
@@ -368,6 +369,9 @@ $('#obSave').onclick = async () => {
   $('#obSave').disabled = false; $('#obSave').textContent = 'Build my brain';
 };
 $('#factBtn').onclick = async () => { const t = $('#factBox').value; try { await mb.call('profile:addFact', { text: t }); $('#factBox').value = ''; status('Remembered.'); refreshProfile(); } catch (e) { status(e.message, true); } };
+async function refreshBridge() { try { const b = await mb.call('bridge:info'); $('#bridgeCode').textContent = b.token; $('#bridgeOn').checked = b.on; $('#bridgeMsg').textContent = b.on ? (b.running ? 'Ready' : 'Starting…') : 'Off'; } catch {} }
+$('#bridgeOn').onchange = async (e) => { await mb.call('bridge:set', { on: e.target.checked }); setTimeout(refreshBridge, 400); };
+$('#bridgeReset').onclick = async () => { if (!confirm('Make a new code? The extension will need the new one.')) return; await mb.call('bridge:reset'); refreshBridge(); };
 async function refreshUsage() {
   try { const u = await mb.call('memory:usage'); const kb = (n) => (n / 1024 < 1000 ? Math.round(n / 1024) + ' KB' : (n / 1048576).toFixed(1) + ' MB');
     $('#usage').textContent = `${u.rawSessions} full transcripts, ${u.compactedSessions} shrunk meetings (${kb(u.sessionsBytes)}), ${u.digests} digests (${kb(u.digestBytes)}), documents ${kb(u.knowledgeBytes)}. Transcripts older than 30 days shrink to notes, then to monthly and yearly digests. Runs weekly by itself.`; } catch {}
@@ -415,6 +419,11 @@ function drawHistory() {
   for (const s of h.sort((a, b) => (a.startedAt < b.startedAt ? 1 : -1))) { const d = new Date(s.startedAt); const mk = d.toLocaleString(undefined, { month: 'long', year: 'numeric' }); const dk = d.toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' }); if (!byMonth.has(mk)) byMonth.set(mk, new Map()); const days = byMonth.get(mk); if (!days.has(dk)) days.set(dk, []); days.get(dk).push(s); }
   $('#hist').innerHTML = [...byMonth].map(([m, days]) => `<div class="hmonth"><h4>${esc(m)} <small>${[...days.values()].reduce((n, a) => n + a.length, 0)} meetings</small></h4>${[...days].map(([d, list]) => `<div class="hday"><span class="hdlabel">${esc(d)}</span>${list.map((s) => `<div class="hist"><span><b>${esc(s.title)}</b><br><small class="hint">${esc(new Date(s.startedAt).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' }))} · ${s.lines} lines</small></span><span class="row"><button class="btn sm" data-open="${s.id}">Open</button><button class="btn sm" data-exp="${s.id}">Export</button><button class="btn sm" data-del="${s.id}">Delete</button></span></div>`).join('')}</div>`).join('')}</div>`).join('');
 }
+async function refreshVoices() {
+  const el = $('#voiceList'); if (!el) return; const v = await mb.call('speaker:voices').catch(() => []);
+  el.innerHTML = v.length ? v.map((x) => `<div class="tle"><span class="avatar c1" style="width:30px;height:30px;font-size:12px">${esc(initials(x.name))}</span><span><b>${esc(x.name)}</b></span><button class="btn sm" data-forget="${esc(x.name)}">Forget</button></div>`).join('') : '<p class="hint">No voices saved yet.</p>';
+}
+$('#voiceList').onclick = async (e) => { const n = e.target.dataset && e.target.dataset.forget; if (n && confirm('Forget the voice of ' + n + '?')) { await mb.call('speaker:forget', { name: n }); refreshVoices(); } };
 function drawTimeline() {
   const el = $('#timeline'); if (!el) return; if (!histCache.length) { el.innerHTML = '<p class="hint">Every meeting you take appears here by year, month and day.</p>'; return; }
   const yrs = new Map();
@@ -602,7 +611,7 @@ async function refreshUsage() {
     $('#stTxt').textContent = own ? `${mb1.toFixed(1)} MB in your own cloud folder. Your cloud provider sets the limit (for example 5 GB on iCloud, 2 GB on Dropbox free, 15 GB on Google Drive).` : `${mb1.toFixed(1)} MB used on this computer. Local storage is limited only by your disk. Meeting Brain cloud storage (1 GB free, more with upgrades) is coming soon.`;
   } catch {}
 }
-async function acRefresh() { refreshUsage();
+async function acRefresh() { refreshUsage(); refreshBridge();
   const c = await mb.call('claude:status');
   aiActive = c.mode; const label = { cli: c.cli ? 'Using your Claude subscription.' : 'Claude is not set up on this computer yet. Follow the steps below or pick another option.', codex: 'Using your ChatGPT subscription.', anthropic: 'Using Claude with your API key.', openai: 'Using your AI: ' + c.model + ' at ' + c.baseUrl }[c.mode];
   $('#acClaude').textContent = (c.locked ? 'Set by your company. ' : '') + label;
