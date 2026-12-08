@@ -1,0 +1,172 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<title>Meeting Brain · Owner console</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%237D9AFF'/%3E%3Cpath d='M16 44V29a8 8 0 0 1 16 0v15M32 29a8 8 0 0 1 16 0v15' fill='none' stroke='%230E0F12' stroke-width='5' stroke-linecap='round' stroke-linejoin='round'/%3E%3Ccircle cx='49' cy='16' r='4' fill='%230E0F12'/%3E%3C/svg%3E">
+<style>
+:root{--bg:#0E0F12;--card:#16181d;--line:#262a32;--tx:#F2F3F5;--tx2:#A6A9B2;--acc:#7D9AFF;--ok:#4cd27a;--bad:#ff6b61}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--tx);font:15px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",Inter,system-ui,sans-serif}
+header{display:flex;align-items:center;gap:12px;padding:16px 28px;border-bottom:1px solid var(--line)}
+header b{font-size:17px;letter-spacing:-.01em}header .sp{flex:1}.pill{font-size:12px;color:var(--tx2);border:1px solid var(--line);padding:3px 10px;border-radius:99px}
+main{max-width:1100px;margin:0 auto;padding:28px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:20px 22px}
+h2{margin:0 0 14px;font-size:16px;letter-spacing:-.01em}
+.grid{display:grid;gap:14px}.g4{grid-template-columns:repeat(auto-fit,minmax(200px,1fr))}.g2{grid-template-columns:repeat(auto-fit,minmax(360px,1fr))}
+.stat .v{font-size:32px;font-weight:700;letter-spacing:-.02em}.stat .l{color:var(--tx2);font-size:13px}.stat .s{color:var(--tx2);font-size:12px;margin-top:2px}
+input,select,textarea,button{font:inherit;color:inherit}
+input,select,textarea{background:#0f1115;border:1px solid var(--line);border-radius:10px;padding:9px 12px;outline:none;width:100%}
+input:focus,textarea:focus,select:focus{border-color:var(--acc)}
+button{background:var(--acc);color:#0E0F12;border:0;border-radius:10px;padding:9px 16px;font-weight:650;cursor:pointer}
+button.ghost{background:transparent;color:var(--tx);border:1px solid var(--line)}button.sm{padding:5px 11px;font-size:13px}
+button:disabled{opacity:.5;cursor:default}
+table{width:100%;border-collapse:collapse;font-size:14px}th{color:var(--tx2);font-weight:550;text-align:left;font-size:12.5px;padding:6px 8px;border-bottom:1px solid var(--line)}td{padding:8px;border-bottom:1px solid var(--line)}tr:last-child td{border:0}
+.bar{height:8px;border-radius:4px;background:var(--acc);min-width:2px}.row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.msg{color:var(--tx2);font-size:13px;min-height:20px}.msg.bad{color:var(--bad)}.msg.ok{color:var(--ok)}
+.login{max-width:420px;margin:12vh auto}.hidden{display:none!important}
+.kv{display:flex;justify-content:space-between;padding:6px 0;border-bottom:1px solid var(--line);font-size:14px}.kv:last-child{border:0}.kv span:first-child{color:var(--tx2)}
+.tabs{display:flex;gap:6px;margin:22px 0 14px}.tabs button{background:transparent;color:var(--tx2);border:1px solid var(--line)}.tabs button.on{background:var(--acc);color:#0E0F12;border-color:var(--acc)}
+.ann{padding:12px 0;border-bottom:1px solid var(--line)}.ann:last-child{border:0}.ann small{color:var(--tx2)}
+</style></head><body>
+<header><svg width="28" height="28" viewBox="0 0 64 64"><rect width="64" height="64" rx="16" fill="#7D9AFF"/><path d="M16 44V29a8 8 0 0 1 16 0v15M32 29a8 8 0 0 1 16 0v15" fill="none" stroke="#0E0F12" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/><circle cx="49" cy="16" r="4" fill="#0E0F12"/></svg><b>Meeting Brain</b><span class="pill">Owner console</span><span class="sp"></span><span id="who" class="pill hidden"></span><button class="ghost sm hidden" id="out">Sign out</button></header>
+
+<section id="login" class="login card">
+  <h2>Owner sign in</h2>
+  <p class="msg" style="margin-top:-6px">Only the owner account can open this console. Enter your email and the 6-digit code we send you.</p>
+  <div id="s1"><input id="email" type="email" placeholder="you@company.com" autocomplete="email"><div class="row" style="margin-top:12px"><button id="send">Email me a code</button></div></div>
+  <div id="s2" class="hidden"><input id="code" inputmode="numeric" placeholder="6-digit code" autocomplete="one-time-code"><div class="row" style="margin-top:12px"><button id="verify">Sign in</button><button class="ghost" id="back">Back</button></div></div>
+  <p id="lmsg" class="msg" role="status"></p>
+</section>
+
+<main id="dash" class="hidden">
+  <div class="row" style="justify-content:space-between;margin-bottom:16px"><h2 style="margin:0">Overview</h2><span class="row"><span id="stamp" class="msg"></span><button class="ghost sm" id="refresh">Refresh</button></span></div>
+  <div class="grid g4" id="stats"></div>
+  <div class="tabs" id="tabs"><button data-t="usage" class="on">Usage</button><button data-t="users">Users and plans</button><button data-t="ann">Announcements</button><button data-t="rel">Releases</button></div>
+
+  <div id="t-usage">
+    <div class="card" style="margin-bottom:14px"><h2>Last 30 days</h2><table id="daily"></table></div>
+    <div class="grid g2">
+      <div class="card"><h2>Events</h2><div id="events"></div></div>
+      <div class="card"><h2>Platforms and versions</h2><div id="plat"></div></div>
+    </div>
+  </div>
+
+  <div id="t-users" class="hidden"><div class="card"><h2>Accounts</h2><p class="msg">Everyone who signed in. Change a plan here when paid plans exist.</p><table id="users"></table><p id="umsg" class="msg"></p></div></div>
+
+  <div id="t-ann" class="hidden">
+    <div class="card" style="margin-bottom:14px"><h2>Post an announcement</h2>
+      <p class="msg">Shown to every app user who is on a matching version. Leave the versions empty to show it to everyone.</p>
+      <div class="grid" style="gap:10px"><input id="aTitle" placeholder="Title"><textarea id="aBody" rows="3" placeholder="Message"></textarea>
+      <div class="row"><input id="aMin" placeholder="Min version (optional) e.g. 2.0.0" style="flex:1"><input id="aMax" placeholder="Max version (optional)" style="flex:1"></div>
+      <div class="row"><button id="aPost">Publish</button><span id="amsg" class="msg"></span></div></div></div>
+    <div class="card"><h2>Live announcements</h2><div id="annList"></div></div>
+  </div>
+
+  <div id="t-rel" class="hidden">
+    <div class="card" style="margin-bottom:14px"><h2>Record a release</h2>
+      <p class="msg">A public list of versions and notes. The apps themselves update from GitHub Releases.</p>
+      <div class="grid" style="gap:10px"><div class="row"><input id="rVer" placeholder="Version e.g. 2.7.0" style="flex:1"><select id="rCh" style="flex:1"><option>stable</option><option>beta</option></select></div><textarea id="rNotes" rows="3" placeholder="What is new"></textarea>
+      <div class="row"><button id="rPost">Save release</button><span id="rmsg" class="msg"></span></div></div></div>
+    <div class="card"><h2>Releases</h2><div id="relList"></div></div>
+  </div>
+</main>
+
+<script>
+(function () {
+  var URL_ = 'https://otgpgjzvsvtxzmuzpofc.supabase.co';
+  var KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Im90Z3Bnanp2c3Z0eHptdXpwb2ZjIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTY3MzA3OTMsImV4cCI6MjExMjMwNjc5M30.YXlTupqXTqVGavp5uZ6fotPqku7pGoasZUwoJEiSNT4';
+  var $ = function (s) { return document.querySelector(s); };
+  var esc = function (s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); };
+  var tok = null, email = '';
+  try { var saved = JSON.parse(sessionStorage.getItem('mb-owner') || 'null'); if (saved) { tok = saved.access; email = saved.email; } } catch (e) {}
+
+  function api(path, opt) {
+    opt = opt || {};
+    var h = { apikey: KEY, 'content-type': 'application/json' };
+    if (tok) h.authorization = 'Bearer ' + tok; else h.authorization = 'Bearer ' + KEY;
+    if (opt.prefer) h.prefer = opt.prefer;
+    return fetch(URL_ + path, { method: opt.method || 'GET', headers: h, body: opt.body ? JSON.stringify(opt.body) : undefined }).then(function (r) {
+      return r.text().then(function (t) {
+        var j = null; try { j = t ? JSON.parse(t) : null; } catch (e) {}
+        if (!r.ok) { var m = (j && (j.msg || j.message || j.error_description)) || 'Request failed (' + r.status + ')'; var er = new Error(r.status === 429 ? 'Too many tries. Wait a minute and try again.' : m); er.status = r.status; throw er; }
+        return j;
+      });
+    });
+  }
+  function say(el, t, cls) { el.textContent = t || ''; el.className = 'msg' + (cls ? ' ' + cls : ''); }
+
+  $('#send').onclick = function () {
+    email = $('#email').value.trim(); say($('#lmsg'), 'Sending...');
+    api('/auth/v1/otp', { method: 'POST', body: { email: email, create_user: true } }).then(function () { $('#s1').classList.add('hidden'); $('#s2').classList.remove('hidden'); say($('#lmsg'), 'Code sent. Check your email.', 'ok'); $('#code').focus(); }).catch(function (e) { say($('#lmsg'), e.message, 'bad'); });
+  };
+  $('#back').onclick = function () { $('#s2').classList.add('hidden'); $('#s1').classList.remove('hidden'); say($('#lmsg'), ''); };
+  $('#verify').onclick = function () {
+    say($('#lmsg'), 'Checking...');
+    api('/auth/v1/verify', { method: 'POST', body: { type: 'email', email: email, token: $('#code').value.trim() } }).then(function (j) {
+      tok = j.access_token; try { sessionStorage.setItem('mb-owner', JSON.stringify({ access: tok, email: email })); } catch (e) {}
+      enter();
+    }).catch(function (e) { say($('#lmsg'), e.message, 'bad'); });
+  };
+  $('#out').onclick = function () { tok = null; try { sessionStorage.removeItem('mb-owner'); } catch (e) {} location.reload(); };
+  $('#refresh').onclick = function () { load(); };
+
+  function enter() {
+    api('/rest/v1/rpc/is_owner', { method: 'POST', body: {} }).then(function (ok) {
+      if (ok !== true) { tok = null; try { sessionStorage.removeItem('mb-owner'); } catch (e) {} $('#login').classList.remove('hidden'); $('#s1').classList.remove('hidden'); $('#s2').classList.add('hidden'); say($('#lmsg'), 'This account is not an owner of Meeting Brain.', 'bad'); return; }
+      $('#login').classList.add('hidden'); $('#dash').classList.remove('hidden'); $('#who').textContent = email; $('#who').classList.remove('hidden'); $('#out').classList.remove('hidden');
+      load();
+    }).catch(function (e) { tok = null; try { sessionStorage.removeItem('mb-owner'); } catch (x) {} $('#login').classList.remove('hidden'); say($('#lmsg'), e.status === 401 ? 'Session expired. Sign in again.' : e.message, 'bad'); });
+  }
+
+  function card(v, l, s) { return '<div class="card stat"><div class="v">' + esc(v) + '</div><div class="l">' + esc(l) + '</div>' + (s ? '<div class="s">' + esc(s) + '</div>' : '') + '</div>'; }
+  function pct(a, b) { return b ? Math.round((a / b) * 100) + '%' : '0%'; }
+  function kv(o) { var k = Object.keys(o).sort(function (a, b) { return o[b] - o[a]; }); return k.length ? k.map(function (x) { return '<div class="kv"><span>' + esc(x) + '</span><span>' + esc(o[x]) + '</span></div>'; }).join('') : '<p class="msg">Nothing yet.</p>'; }
+
+  function load() {
+    say($('#stamp'), 'Loading...');
+    api('/rest/v1/rpc/admin_stats', { method: 'POST', body: {} }).then(function (s) {
+      $('#stats').innerHTML = card(s.installs, 'Installs', s.devices + ' devices seen') + card(s.active_1d + ' / ' + s.active_7d, 'Active (1 day / 7 days)', 'unique devices') + card(s.meetings, 'Meetings started', s.replies + ' replies used') + card(s.signups, 'Accounts', pct(s.onboarded, s.installs) + ' of installs finished setup');
+      var max = Math.max.apply(null, [1].concat((s.daily || []).map(function (d) { return d.active; })));
+      $('#daily').innerHTML = '<tr><th>Day</th><th>New installs</th><th>Active devices</th><th>Meetings</th><th style="width:30%"></th></tr>' + ((s.daily || []).slice().reverse().map(function (d) { return '<tr><td>' + esc(d.day) + '</td><td>' + esc(d.installs) + '</td><td>' + esc(d.active) + '</td><td>' + esc(d.meetings) + '</td><td><div class="bar" style="width:' + Math.round((d.active / max) * 100) + '%"></div></td></tr>'; }).join('') || '<tr><td colspan="5" class="msg">No activity yet. Numbers appear after the first install opens the app.</td></tr>');
+      $('#events').innerHTML = kv(s.events_by_name || {});
+      $('#plat').innerHTML = '<p class="msg">Devices by platform</p>' + kv(s.platforms || {}) + '<p class="msg" style="margin-top:14px">Devices by version</p>' + kv(s.versions || {});
+      say($('#stamp'), 'Updated ' + new Date().toLocaleTimeString());
+    }).catch(function (e) { say($('#stamp'), e.message, 'bad'); if (e.status === 401) $('#out').click(); });
+    users(); anns(); rels();
+  }
+
+  function users() {
+    api('/rest/v1/profiles?select=id,email,plan,created_at&order=created_at.desc&limit=300').then(function (rows) {
+      $('#users').innerHTML = '<tr><th>Email</th><th>Joined</th><th>Plan</th></tr>' + (rows.map(function (u) { return '<tr><td>' + esc(u.email) + '</td><td>' + esc(String(u.created_at).slice(0, 10)) + '</td><td><select data-id="' + esc(u.id) + '" style="width:auto">' + ['free', 'team', 'enterprise'].map(function (p) { return '<option' + (p === u.plan ? ' selected' : '') + '>' + p + '</option>'; }).join('') + '</select></td></tr>'; }).join('') || '<tr><td colspan="3" class="msg">No accounts yet.</td></tr>');
+    }).catch(function (e) { say($('#umsg'), e.message, 'bad'); });
+  }
+  $('#users').onchange = function (e) { var id = e.target.dataset.id; if (!id) return; api('/rest/v1/profiles?id=eq.' + encodeURIComponent(id), { method: 'PATCH', body: { plan: e.target.value } }).then(function () { say($('#umsg'), 'Plan saved.', 'ok'); }).catch(function (x) { say($('#umsg'), x.message, 'bad'); }); };
+
+  function anns() {
+    api('/rest/v1/announcements?select=*&order=starts_at.desc&limit=50').then(function (rows) {
+      $('#annList').innerHTML = rows.map(function (a) { return '<div class="ann"><b>' + esc(a.title) + '</b><br>' + esc(a.body) + '<br><small>' + esc(String(a.starts_at).slice(0, 10)) + (a.min_version ? ' · from ' + esc(a.min_version) : '') + (a.max_version ? ' · up to ' + esc(a.max_version) : '') + '</small> <button class="ghost sm" data-del="' + esc(a.id) + '">Remove</button></div>'; }).join('') || '<p class="msg">None yet.</p>';
+    }).catch(function () {});
+  }
+  $('#annList').onclick = function (e) { var id = e.target.dataset.del; if (!id) return; api('/rest/v1/announcements?id=eq.' + encodeURIComponent(id), { method: 'DELETE' }).then(anns); };
+  $('#aPost').onclick = function () {
+    var t = $('#aTitle').value.trim(), b = $('#aBody').value.trim(); if (!t || !b) { say($('#amsg'), 'Add a title and a message.', 'bad'); return; }
+    api('/rest/v1/announcements', { method: 'POST', prefer: 'return=minimal', body: { title: t, body: b, min_version: $('#aMin').value.trim() || null, max_version: $('#aMax').value.trim() || null } }).then(function () { say($('#amsg'), 'Published.', 'ok'); $('#aTitle').value = ''; $('#aBody').value = ''; anns(); }).catch(function (e) { say($('#amsg'), e.message, 'bad'); });
+  };
+
+  function rels() {
+    api('/rest/v1/releases?select=*&order=released_at.desc&limit=50').then(function (rows) {
+      $('#relList').innerHTML = rows.map(function (r) { return '<div class="ann"><b>' + esc(r.version) + '</b> <small>' + esc(r.channel) + ' · ' + esc(String(r.released_at).slice(0, 10)) + '</small><br>' + esc(r.notes || '') + '</div>'; }).join('') || '<p class="msg">None yet.</p>';
+    }).catch(function () {});
+  }
+  $('#rPost').onclick = function () {
+    var v = $('#rVer').value.trim(); if (!/^\d+\.\d+\.\d+$/.test(v)) { say($('#rmsg'), 'Version looks like 2.7.0.', 'bad'); return; }
+    var base = 'https://github.com/gokuldhamodaran6/meeting-brain/releases/download/v' + v + '/';
+    api('/rest/v1/releases', { method: 'POST', prefer: 'return=minimal', body: { version: v, channel: $('#rCh').value, notes: $('#rNotes').value.trim(), mac_url: base + 'Meeting-Brain-mac-arm64.dmg', win_url: base + 'Meeting-Brain-windows-x64.exe' } }).then(function () { say($('#rmsg'), 'Saved.', 'ok'); $('#rVer').value = ''; $('#rNotes').value = ''; rels(); }).catch(function (e) { say($('#rmsg'), e.message, 'bad'); });
+  };
+
+  $('#tabs').onclick = function (e) { var t = e.target.dataset.t; if (!t) return; document.querySelectorAll('#tabs button').forEach(function (b) { b.classList.toggle('on', b.dataset.t === t); }); ['usage', 'users', 'ann', 'rel'].forEach(function (x) { $('#t-' + x).classList.toggle('hidden', x !== t); }); };
+  $('#email').onkeydown = function (e) { if (e.key === 'Enter') $('#send').click(); };
+  $('#code').onkeydown = function (e) { if (e.key === 'Enter') $('#verify').click(); };
+  if (tok) enter();
+})();
+</script></body></html>
