@@ -1,7 +1,7 @@
 {
   "name": "meeting-brain",
   "productName": "Meeting Brain",
-  "version": "2.3.1",
+  "version": "2.3.2",
   "description": "Live transcription, translation, word meanings and instant answers for meetings. Visible, consent-first, runs locally on your Claude login.",
   "main": "src/main/main.js",
   "scripts": {
@@ -50,7 +50,8 @@
       "artifactName": "Meeting-Brain-mac-${arch}.${ext}",
       "identity": null,
       "hardenedRuntime": false,
-      "gatekeeperAssess": false
+      "gatekeeperAssess": false,
+      "icon": "build/icon.png"
     },
     "win": {
       "target": [
@@ -61,7 +62,8 @@
           ]
         }
       ],
-      "artifactName": "Meeting-Brain-windows-${arch}.${ext}"
+      "artifactName": "Meeting-Brain-windows-${arch}.${ext}",
+      "icon": "build/icon.png"
     },
     "nsis": {
       "oneClick": false,

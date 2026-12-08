@@ -27,7 +27,7 @@ body.platform-darwin .toolbar{padding-left:86px}
 body.platform-win32 .toolbar{padding-right:150px}
 .toolbar>*{-webkit-app-region:no-drag}
 .brand{font-weight:650;letter-spacing:-.01em;font-size:15px;display:flex;align-items:center;gap:8px}
-.logo{width:22px;height:22px;border-radius:7px;background:linear-gradient(135deg,#5e5ce6,#0a84ff 55%,#64d2ff);box-shadow:0 2px 8px rgba(10,132,255,.45)}
+.logo{width:22px;height:22px;border-radius:6px;background:url(icon.png) center/cover}
 .pill{display:inline-flex;align-items:center;gap:7px;height:26px;padding:0 11px;border-radius:99px;font-size:12px;font-weight:600;background:var(--surface);border:1px solid var(--line);color:var(--tx2)}
 .pill.on{color:#ff6961;background:rgba(255,69,58,.12);border-color:rgba(255,69,58,.3)}
 .pill .dot{width:7px;height:7px;border-radius:50%;background:currentColor}.pill.on .dot{animation:pulse 1.3s infinite}

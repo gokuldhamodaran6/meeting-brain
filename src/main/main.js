@@ -40,7 +40,7 @@ let savedBounds = null;
 function createWindow() {
   nativeTheme.themeSource = 'system';
   win = new BrowserWindow({
-    width: 1240, height: 820, minWidth: 980, minHeight: 640, title: 'Meeting Brain', show: false,
+    width: 1240, height: 820, minWidth: 980, minHeight: 640, title: 'Meeting Brain', show: false, icon: path.join(__dirname, '..', 'renderer', 'icon.png'),
     titleBarStyle: MAC ? 'hiddenInset' : 'hidden', trafficLightPosition: { x: 20, y: 19 },
     titleBarOverlay: WINOS ? { color: '#00000000', symbolColor: '#8e8e93', height: 52 } : undefined,
     vibrancy: MAC ? 'under-window' : undefined, visualEffectState: 'active', backgroundMaterial: WINOS ? 'mica' : undefined,
