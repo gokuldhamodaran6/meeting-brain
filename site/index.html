@@ -148,6 +148,7 @@ html{scroll-behavior:smooth}@media (prefers-reduced-motion:reduce){*{animation:n
 var REPO = "gokuldhamodaran6/meeting-brain";
 var MAC = "Meeting-Brain-mac-arm64.dmg", WIN = "Meeting-Brain-windows-x64.exe";
 var m = document.getElementById("dlMac"), w = document.getElementById("dlWin");
+var isWin = /Win/i.test(navigator.platform || navigator.userAgent), box = m.parentNode; if (isWin) box.insertBefore(w, m); if (isWin || /Mac/i.test(navigator.platform || "")) (isWin ? w : m).insertAdjacentHTML("beforeend", " (your computer)"); var hint = document.createElement("p"); hint.style.cssText = "margin:14px 0 0;font-size:14px;color:#C9D5FF;position:relative"; hint.innerHTML = "Windows: after installing, follow the <a href=\"guide.html#windows\" style=\"color:#fff\">Windows guide</a> to connect Claude or an API key."; box.parentNode.appendChild(hint);
 // Safe default: a release known to have installers. Then switch to the newest release that really has them (never a half-published one).
 var FALLBACK = "https://github.com/" + REPO + "/releases/download/v2.8.2/";
 m.href = FALLBACK + MAC; w.href = FALLBACK + WIN;

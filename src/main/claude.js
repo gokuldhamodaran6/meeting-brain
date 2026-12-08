@@ -74,7 +74,7 @@ function run(prompt, opts = {}) {
     const systemFile = sysFile(opts.system || 'You are a helpful assistant.');
     const args = buildArgs({ model: opts.model, systemFile, tools: opts.tools });
     const bin = findClaude(true);
-    if (!bin) { try { fs.unlinkSync(systemFile); } catch {} return reject(new Error('Claude CLI not found. Install it with: curl -fsSL https://claude.ai/install.sh | bash   (Windows: npm i -g @anthropic-ai/claude-code), then run `claude` once to sign in, and restart Meeting Brain.')); }
+    if (!bin) { try { fs.unlinkSync(systemFile); } catch {} return reject(new Error('Claude CLI not found. Install it with: curl -fsSL https://claude.ai/install.sh | bash   (Windows PowerShell: irm https://claude.ai/install.ps1 | iex), then run `claude` once to sign in, and restart Meeting Brain.')); }
     const env = { ...process.env, PATH: [path.dirname(bin), ...candidateDirs()].join(path.delimiter) };
     const child = spawn(bin, args, { cwd: WORKDIR, shell: WIN && /\.cmd$/i.test(bin), windowsHide: true, env });
     let buf = '', text = '', final = null, err = '', stderr = '';
@@ -95,7 +95,7 @@ function run(prompt, opts = {}) {
     child.on('error', (e) => {
       clearTimeout(timer);
       reject(new Error(e.code === 'ENOENT'
-        ? 'Claude CLI not found. Install it (npm i -g @anthropic-ai/claude-code) and sign in by running `claude` once.'
+        ? 'Claude CLI not found. Install it (Mac: curl -fsSL https://claude.ai/install.sh | bash. Windows PowerShell: irm https://claude.ai/install.ps1 | iex) and sign in by running `claude` once.'
         : e.message));
     });
     child.on('close', () => {
