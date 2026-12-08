@@ -127,4 +127,4 @@ async function check() {
   catch (e) { return { ok: false, error: e.message }; }
 }
 
-module.exports = { findClaude, run, parseLine, extractJson, buildArgs, check };
+module.exports = { candidateDirs, findClaude, run, parseLine, extractJson, buildArgs, check };

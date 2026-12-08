@@ -147,20 +147,25 @@
   <div id="aiCards" class="aicards"></div>
   <select id="acMode" class="hidden"><option value="cli">cli</option><option value="codex">codex</option><option value="anthropic">anthropic</option><option value="openai">openai</option></select>
   <div id="acPanCli" class="aipan hidden">
-    <b>Use your Claude subscription (Pro or Max). No key to copy.</b>
+    <b>Use your Claude subscription (Pro, Max, Team or Enterprise). No key, no terminal.</b>
+    <div class="oneclick"><button class="btn pri big" id="cliGo">Connect with Claude</button><span id="cliProg" class="muted"></span><button class="btn sm hidden" id="cliUrl">Open sign-in page</button></div>
+    <p class="muted" style="font-size:12.5px">I install what is needed and open your browser to sign in. You only press Allow.</p>
+    <details class="adv"><summary>Do it by hand instead</summary>
     <ol class="steps">
       <li><span>Install Claude on this computer. Open <b id="termName">Terminal</b>, paste this, press Enter.</span><div class="cmd"><code id="cliCmd"></code><button class="btn sm" data-copy="cliCmd">Copy</button></div></li>
       <li><span>In the same window type <code>claude</code>, press Enter, and sign in with your Claude account in the browser that opens.</span></li>
       <li><span>Come back here and press the button.</span><div class="row"><button class="btn pri" id="cliCheck">Check and use Claude</button><span id="cliMsg" class="muted"></span></div></li>
-    </ol>
+    </ol></details>
   </div>
   <div id="acPanCodex" class="aipan hidden">
-    <b>Use your ChatGPT subscription (Plus, Pro or Business). No key to copy.</b>
+    <b>Use your ChatGPT subscription (Plus, Pro or Business). No key, no terminal.</b>
+    <div class="oneclick"><button class="btn pri big" id="cdxGo">Connect with ChatGPT</button><span id="cdxProg" class="muted"></span><button class="btn sm hidden" id="cdxUrl">Open sign-in page</button><button class="btn sm hidden" id="cdxNode">Get Node.js</button></div>
+    <details class="adv"><summary>Do it by hand instead</summary>
     <ol class="steps">
       <li><span>Install the Codex tool (needs <b>Node.js</b> from nodejs.org). Open <b class="termName2">Terminal</b>, paste this, press Enter.</span><div class="cmd"><code id="cdxCmd">npm install -g @openai/codex</code><button class="btn sm" data-copy="cdxCmd">Copy</button></div><small class="muted">On a Mac with Homebrew you can run <code>brew install --cask codex</code> instead.</small></li>
       <li><span>Sign in with your ChatGPT account. Paste this, press Enter, and choose <b>Sign in with ChatGPT</b>.</span><div class="cmd"><code id="cdxLogin">codex login</code><button class="btn sm" data-copy="cdxLogin">Copy</button></div></li>
       <li><span>Come back here and press the button.</span><div class="row"><button class="btn pri" id="cdxCheck">Check and use ChatGPT</button><span id="cdxMsg" class="muted"></span></div></li>
-    </ol>
+    </ol></details>
     <p class="muted" style="font-size:12.5px">Replies through ChatGPT sign-in are a little slower than an API key. For the fastest live answers, use an API key.</p>
   </div>
   <div id="acPanAnth" class="aipan hidden">

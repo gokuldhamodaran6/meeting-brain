@@ -133,6 +133,19 @@ h('claude:saveKey', async ({ key }) => {
 });
 h('claude:removeKey', () => { if (providers.locked()) throw new Error('Your company has set the AI for this app.'); secrets.del('anthropic'); providers.save({ mode: 'cli' }); return { mode: 'cli' }; });
 h('codex:status', () => require('./codex').status());
+let setupBusy = false;
+const oneClick = (fn) => async () => {
+  if (providers.locked()) throw new Error('Your company has set the AI for this app.');
+  if (setupBusy) throw new Error('Already connecting. Finish the sign-in in your browser.');
+  setupBusy = true;
+  try { await fn((e) => push('setup:progress', e)); telemetry.track('ai_connected'); return { ok: true }; }
+  catch (e) { return { ok: false, error: e.message, needsNode: !!e.needsNode }; }
+  finally { setupBusy = false; }
+};
+h('setup:claude', oneClick((emit) => require('./setup').connectClaude(emit)));
+h('setup:codex', oneClick((emit) => require('./setup').connectCodex(emit)));
+h('setup:openNode', () => { shell.openExternal('https://nodejs.org/en/download'); return true; });
+h('setup:openAuth', ({ url }) => { if (!require('./setup').AUTH_HOSTS.test(String(url))) throw new Error('Blocked link'); shell.openExternal(url); return true; });
 h('claude:cliStatus', () => ({ found: !!claude.findClaude(true) }));
 h('provider:useCodex', () => { if (providers.locked()) throw new Error('Your company has set the AI for this app.'); const st = require('./codex').status(); if (!st.installed) throw new Error('The Codex tool is not installed yet. Follow step 1.'); if (!st.loggedIn) throw new Error('Not signed in to ChatGPT yet. Follow step 2.'); providers.save({ mode: 'codex' }); telemetry.track('ai_connected'); return providers.get(); });
 h('provider:useCli', () => { if (providers.locked()) throw new Error('Your company has set the AI for this app.'); providers.save({ mode: 'cli' }); return providers.get(); });

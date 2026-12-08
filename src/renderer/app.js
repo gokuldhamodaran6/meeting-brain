@@ -780,3 +780,20 @@ $('#lastBar').onclick = (e) => {
   if (e.target.id === 'lbDl') { shown = shown || null; $('#dlTx').onclick(); }
 };
 $('#keepTx').onchange = (e) => saveSetting({ keepTranscripts: e.target.checked });
+
+
+// ---------- one-click AI connect (no terminal) ----------
+let setupKind = null, setupUrl = '';
+mb.onSetup((e) => { const k = setupKind; if (!k) return; $('#' + k + 'Prog').textContent = e.text || ''; if (e.url) { setupUrl = e.url; $('#' + k + 'Url').classList.remove('hidden'); } });
+async function oneClick(k) {
+  if (setupKind) return; setupKind = k; setupUrl = ''; const go = $('#' + k + 'Go'), prog = $('#' + k + 'Prog'); go.disabled = true; $('#' + k + 'Url').classList.add('hidden'); if (k === 'cdx') $('#cdxNode').classList.add('hidden'); prog.textContent = 'Starting…';
+  try {
+    const r = await mb.call(k === 'cli' ? 'setup:claude' : 'setup:codex');
+    if (r.ok) { prog.textContent = 'Checking the connection…'; const ck = await mb.call('claude:check'); prog.textContent = ck.ok ? 'Connected. Everything is ready.' : (ck.error || 'Connected, but the AI did not answer yet.'); acRefresh(); }
+    else { prog.textContent = r.error; if (r.needsNode) $('#cdxNode').classList.remove('hidden'); }
+  } catch (e) { prog.textContent = e.message; }
+  go.disabled = false; setupKind = null; $('#' + k + 'Url').classList.add('hidden');
+}
+$('#cliGo').onclick = () => oneClick('cli'); $('#cdxGo').onclick = () => oneClick('cdx');
+$('#cliUrl').onclick = $('#cdxUrl').onclick = () => setupUrl && mb.call('setup:openAuth', { url: setupUrl }).catch((e) => status(e.message, true));
+$('#cdxNode').onclick = () => mb.call('setup:openNode');

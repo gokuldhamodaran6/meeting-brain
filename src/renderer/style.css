@@ -309,3 +309,6 @@ input[type=password]:focus,input[type=email]:focus{border-color:var(--acc);box-s
 .ap-in{display:flex;gap:8px;padding:10px 16px 14px;align-items:flex-end}.ap-in textarea{flex:1;resize:none;max-height:120px}
 body.overlay .askpanel,body.overlay .askbtn{display:none!important}
 #lastBar:not(.hidden)~#transcript .empty{display:none}
+
+.oneclick{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin:10px 0 6px}.btn.big{padding:11px 20px;font-size:15px;border-radius:12px}
+.adv{margin-top:10px}.adv summary{cursor:pointer;color:var(--tx3);font-size:12.5px}
