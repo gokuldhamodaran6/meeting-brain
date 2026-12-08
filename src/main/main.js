@@ -1,0 +1,188 @@
+const { app, BrowserWindow, ipcMain, dialog, session, desktopCapturer, shell, Menu, globalShortcut, screen, nativeTheme } = require('electron');
+const path = require('path');
+const fs = require('fs');
+const { Worker } = require('worker_threads');
+const store = require('./store');
+const brain = require('./brain');
+const claude = require('./claude');
+const ingest = require('./ingest');
+const { looksLikeInterview } = require('./interview');
+const { SpeakerBook } = require('./speakers');
+const book = new SpeakerBook();
+const secrets = require('./secrets');
+const config = require('./config');
+const telemetry = require('./telemetry');
+const auth = require('./auth');
+const updater = require('./updater');
+const anthropic = require('./anthropic');
+
+let win = null, stt = null;
+const pending = new Map();
+let sttSeq = 1;
+
+// Float above every app, including full-screen Chrome/Zoom, on every desktop. Never hidden from screen capture.
+function applyPin(st) {
+  if (!win || win.isDestroyed()) return;
+  if (st.pinOnTop) {
+    win.setAlwaysOnTop(true, 'screen-saver');
+    win.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true, skipTransformProcessType: true });
+  } else {
+    win.setAlwaysOnTop(false);
+    win.setVisibleOnAllWorkspaces(false);
+  }
+  win.setOpacity(Math.min(1, Math.max(0.4, Number(st.opacity) || 1)));
+}
+
+const MAC = process.platform === 'darwin', WINOS = process.platform === 'win32';
+let savedBounds = null;
+function createWindow() {
+  nativeTheme.themeSource = 'system';
+  win = new BrowserWindow({
+    width: 1240, height: 820, minWidth: 980, minHeight: 640, title: 'Meeting Brain', show: false,
+    titleBarStyle: MAC ? 'hiddenInset' : 'hidden', trafficLightPosition: { x: 20, y: 19 },
+    titleBarOverlay: WINOS ? { color: '#00000000', symbolColor: '#8e8e93', height: 52 } : undefined,
+    vibrancy: MAC ? 'under-window' : undefined, visualEffectState: 'active', backgroundMaterial: WINOS ? 'mica' : undefined,
+    backgroundColor: MAC || WINOS ? '#00000000' : '#1c1c1e',
+    webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, nodeIntegration: false, sandbox: false, backgroundThrottling: false, spellcheck: false },
+  });
+  // Deliberately NOT content-protected: this window is visible to screen share and recordings.
+  applyPin(store.getSettings());
+  win.once('ready-to-show', () => win.show());
+  win.loadFile(path.join(__dirname, '..', 'renderer', 'index.html'));
+  win.webContents.setWindowOpenHandler(({ url }) => { shell.openExternal(url); return { action: 'deny' }; });
+}
+
+function startStt() {
+  if (stt) return;
+  stt = new Worker(path.join(__dirname, 'stt-worker.js'), { workerData: { cacheDir: path.join(app.getPath('userData'), 'models') } });
+  stt.on('message', (m) => {
+    if (m.type === 'result') { const p = pending.get(m.id); if (p) { pending.delete(m.id); p.resolve(m); } }
+    else if (win && !win.isDestroyed()) win.webContents.send('stt:event', m);
+  });
+  stt.on('error', (e) => { if (win) win.webContents.send('stt:event', { type: 'error', error: String(e.message) }); });
+  stt.on('exit', () => { stt = null; for (const p of pending.values()) p.resolve({ text: '', error: 'worker stopped' }); pending.clear(); });
+}
+
+app.whenReady().then(() => {
+  store.init(app.getPath('userData'));
+  secrets.init(app.getPath('userData'), require('electron').safeStorage);
+  config.load(app.getPath('userData'));
+  let st0 = store.getSettings();
+  if (!st0.deviceId) st0 = store.setSettings({ deviceId: telemetry.newDeviceId(), firstRun: new Date().toISOString() }), telemetry.track('install', { version: app.getVersion(), platform: process.platform });
+  telemetry.init({ config: () => config.get(), settings: () => store.getSettings(), deviceId: () => store.getSettings().deviceId, version: app.getVersion() });
+  telemetry.track('app_open', { version: app.getVersion(), platform: process.platform });
+  setInterval(() => telemetry.flush(), 60000); app.on('before-quit', () => telemetry.flush());
+  // System audio ("the other side of the call") through loopback capture.
+  session.defaultSession.setDisplayMediaRequestHandler(async (_req, cb) => {
+    try {
+      const sources = await desktopCapturer.getSources({ types: ['screen'] });
+      if (!sources[0]) throw new Error('no screen source (Screen Recording permission missing)');
+      cb({ video: sources[0], audio: 'loopback' });
+    } catch { try { cb(undefined); } catch {} } // deny cleanly; the app then falls back to microphone only
+  }, { useSystemPicker: false });
+  session.defaultSession.setPermissionRequestHandler((_wc, perm, cb) => cb(['media', 'display-capture', 'audioCapture'].includes(perm)));
+  Menu.setApplicationMenu(null);
+  createWindow();
+  updater.init(app, config, (st) => push('update:state', st));
+  // Hotkey: show/hide the window from any app (Cmd/Ctrl + Shift + Space).
+  globalShortcut.register('CommandOrControl+Shift+Space', () => { if (!win) return; if (win.isVisible() && win.isFocused()) win.hide(); else { win.show(); win.focus(); } });
+  startStt();
+  // Weekly housekeeping: shrink old meetings in the background (only when Claude is reachable).
+  setTimeout(async () => { try { const f = path.join(app.getPath('userData'), 'last-compact.txt'); const last = fs.existsSync(f) ? +fs.readFileSync(f, 'utf8') : 0; if (Date.now() - last > 7 * 86400000) { await require('./compaction').run({ store, makeNotes: brain.notes, summarize: brain.summarize }); fs.writeFileSync(f, String(Date.now())); } } catch {} }, 60000);
+  app.on('activate', () => { if (!BrowserWindow.getAllWindows().length) createWindow(); });
+});
+app.on('will-quit', () => globalShortcut.unregisterAll());
+app.on('window-all-closed', () => { if (stt) stt.terminate(); app.quit(); });
+
+const h = (ch, fn) => ipcMain.handle(ch, async (_e, a) => { try { return { ok: true, data: await fn(a || {}) }; } catch (e) { return { ok: false, error: String(e.message || e) }; } });
+const push = (ch, p) => { if (win && !win.isDestroyed()) win.webContents.send(ch, p); };
+
+h('win:overlay', ({ on }) => {
+  if (!win) return false;
+  if (on) { savedBounds = win.getBounds(); const wa = screen.getDisplayMatching(savedBounds).workArea; win.setMinimumSize(380, 420); win.setBounds({ width: 430, height: 640, x: wa.x + wa.width - 450, y: wa.y + 40 }, true); win.setAlwaysOnTop(true, 'screen-saver'); }
+  else { win.setMinimumSize(980, 640); if (savedBounds) win.setBounds(savedBounds, true); applyPin(store.getSettings()); }
+  return true;
+});
+h('claude:check', () => claude.check());
+h('claude:status', () => ({ mode: anthropic.enabled() ? 'key' : 'cli', cli: !!claude.findClaude(true), canStoreKey: secrets.available() }));
+h('claude:saveKey', async ({ key }) => {
+  key = String(key || '').trim();
+  if (!/^sk-ant-[A-Za-z0-9_\-]{20,}$/.test(key)) throw new Error('That does not look like an Anthropic API key. It starts with sk-ant-.');
+  const had = secrets.get('anthropic'); secrets.set('anthropic', key);
+  const c = await anthropic.check();
+  if (!c.ok) { if (had) secrets.set('anthropic', had); else secrets.del('anthropic'); throw new Error(c.error); }
+  telemetry.track('claude_connected'); return { mode: 'key' };
+});
+h('claude:removeKey', () => { secrets.del('anthropic'); return { mode: 'cli' }; });
+h('data:info', () => { const d = app.getPath('userData'); let bytes = 0; const walk = (p) => { for (const e of fs.readdirSync(p, { withFileTypes: true })) { const f = path.join(p, e.name); try { e.isDirectory() ? walk(f) : (bytes += fs.statSync(f).size); } catch {} } }; try { walk(d); } catch {} return { path: d, bytes }; });
+h('data:open', () => shell.openPath(app.getPath('userData')));
+h('auth:status', () => auth.status());
+h('auth:sendCode', ({ email }) => auth.sendCode(email));
+h('auth:verify', async ({ email, code }) => { const s = await auth.verify(email, code); telemetry.track('signed_in'); return s; });
+h('auth:signOut', () => auth.signOut());
+h('update:state', () => updater.getState());
+h('telemetry:track', ({ name, props }) => { telemetry.track(name, props); return true; });
+h('update:check', () => updater.check());
+h('update:install', () => updater.install());
+h('settings:get', () => store.getSettings());
+h('settings:set', (p) => { const s = store.setSettings(p); if ('pinOnTop' in p || 'opacity' in p) applyPin(s); return s; });
+
+h('stt:load', ({ model }) => { startStt(); stt.postMessage({ type: 'load', model }); return true; });
+h('speaker:reset', () => { book.reset(); return true; });
+h('stt:transcribe', ({ audio, model, language, embed, instant }) => new Promise((resolve) => {
+  startStt();
+  const id = sttSeq++; pending.set(id, { resolve });
+  stt.postMessage({ type: 'transcribe', id, audio, model, language, embed: !!embed, instant: !!instant });
+  setTimeout(() => { if (pending.has(id)) { pending.delete(id); resolve({ text: '', error: 'timeout' }); } }, 60000);
+}).then((m) => { if (m.error && !m.text) throw new Error(m.error); const speaker = embed && m.text ? book.assign(m.embedding, audio.length / 16000) : null; return { text: m.text, english: m.english || '', speaker, count: book.spk.length }; }));
+
+h('interview:check', ({ lines }) => looksLikeInterview(lines));
+h('brain:analyze', ({ text, ctx }) => brain.analyze(text, ctx));
+h('script:open', async () => { const r = await dialog.showOpenDialog(win, { properties: ['openFile'], filters: [{ name: 'Script', extensions: ['txt', 'md', 'docx', 'pdf'] }] }); if (r.canceled) return null; return await ingest.readFile(r.filePaths[0]); });
+h('brief:list', () => store.getBriefs().map((b) => ({ id: b.id, title: (b.generated && b.generated.title) || (b.description || 'New meeting').slice(0, 60), updatedAt: b.updatedAt })));
+h('brief:get', ({ id }) => store.getBrief(id));
+h('brief:save', ({ brief }) => { const b = { id: brief.id || 'b' + Date.now().toString(36), createdAt: brief.createdAt || new Date().toISOString(), description: String(brief.description || '').slice(0, 6000), files: brief.files || [], updates: brief.updates || [], generated: brief.generated || null, generatedAt: brief.generatedAt || null }; return store.saveBrief(b); });
+h('brief:addFiles', async ({ id }) => {
+  const b = store.getBrief(id); if (!b) throw new Error('Save the meeting description first.');
+  const r = await dialog.showOpenDialog(win, { properties: ['openFile', 'multiSelections'], filters: [{ name: 'Documents and data', extensions: ['pdf', 'docx', 'xlsx', 'xls', 'csv', 'txt', 'md', 'html'] }] });
+  if (r.canceled) return { brief: b, errors: [] };
+  const errors = [];
+  for (const p of r.filePaths) { try { const t = await ingest.readFile(p); if (t.trim().length < 5) throw new Error('no readable text'); b.files = [...(b.files || []).filter((f) => f.name !== path.basename(p)), { name: path.basename(p), text: t.slice(0, 200000), addedAt: new Date().toISOString() }]; } catch (e) { errors.push(`${path.basename(p)}: ${e.message}`); } }
+  return { brief: store.saveBrief(b), errors };
+});
+h('brief:generate', ({ id }) => brain.prepareBrief(id));
+h('brief:delete', ({ id }) => { store.deleteBrief(id); if (store.getSettings().activeBrief === id) store.setSettings({ activeBrief: '' }); return true; });
+h('profile:get', () => store.getProfile());
+h('profile:build', () => brain.buildProfile());
+h('profile:addFact', ({ text }) => { if (!text || text.trim().length < 5) throw new Error('Write the fact in a full sentence.'); return store.addFact(text); });
+h('brain:answer', ({ question, lines, reqId, sessionId, refine, previous }) => brain.answer({ question, lines, sessionId, refine, previous, onDelta: (_d, full) => push('brain:delta', { reqId, text: full }) }));
+h('brain:define', ({ term, context }) => brain.define(term, context));
+h('brain:notes', ({ lines }) => brain.notes(lines));
+h('brain:practice', ({ mode, role, question, answerText, history, reqId }) => brain.practice({ mode, role, question, answerText, history, onDelta: (_d, full) => push('brain:delta', { reqId, text: full }) }));
+
+h('kb:list', () => store.getDocs().map((d) => ({ id: d.id, name: d.name, kind: d.kind, chars: d.text.length, addedAt: d.addedAt })));
+h('kb:remove', ({ id }) => { store.removeDoc(id); return true; });
+h('kb:addText', ({ name, text }) => { if (!text || text.trim().length < 20) throw new Error('Add a bit more text.'); return store.addDoc(name || 'Pasted note', 'text', text); });
+h('kb:addUrl', async ({ url }) => { const t = await ingest.readUrl(url); return store.addDoc(url, 'link', t); });
+h('kb:addFiles', async () => {
+  const r = await dialog.showOpenDialog(win, { properties: ['openFile', 'multiSelections'], filters: [{ name: 'Documents', extensions: ['pdf', 'docx', 'txt', 'md', 'csv', 'html'] }] });
+  if (r.canceled) return { added: [], errors: [] };
+  const added = [], errors = [];
+  for (const p of r.filePaths) { try { const t = await ingest.readFile(p); if (t.trim().length < 20) throw new Error('no readable text'); store.addDoc(path.basename(p), 'file', t); added.push(path.basename(p)); } catch (e) { errors.push(`${path.basename(p)}: ${e.message}`); } }
+  return { added, errors };
+});
+
+h('memory:usage', () => store.usage());
+h('memory:compact', () => require('./compaction').run({ store, makeNotes: brain.notes, summarize: brain.summarize }));
+h('session:save', (s) => { store.saveSession(s); return true; });
+h('session:list', () => store.listSessions());
+h('session:get', ({ id }) => store.getSession(id));
+h('session:delete', ({ id }) => { store.deleteSession(id); return true; });
+h('session:export', async ({ id }) => {
+  const s = store.getSession(id); if (!s) throw new Error('Not found');
+  const r = await dialog.showSaveDialog(win, { defaultPath: `${(s.title || 'meeting').replace(/[^\w -]/g, '')}.md` });
+  if (r.canceled) return false;
+  const n = s.notes || {};
+  const md = [`# ${s.title || 'Meeting'}`, `${s.startedAt}`, '', n.summary || '', '', '## Decisions', ...(n.decisions || []).map((x) => `- ${x}`), '', '## Action items', ...(n.actionItems || []).map((a) => `- ${a.who}: ${a.what} ${a.when || ''}`), '', '## Transcript', ...(s.lines || []).map((l) => `**${l.who}** (${l.lang || ''}): ${l.text}${l.translation && l.translation !== l.text ? `\n> ${l.translation}` : ''}`)].join('\n');
+  fs.writeFileSync(r.filePath, md); return true;
+});

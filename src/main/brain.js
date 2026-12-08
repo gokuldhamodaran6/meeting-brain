@@ -1,0 +1,175 @@
+// The "thinking" layer: turns transcript lines into translations, word meanings, answers and notes.
+const claude = require('./claude');
+const P = require('./prompts');
+const store = require('./store');
+const mem = require('./memory');
+const { needsWeb } = require('./web');
+const { looksLikeInterview } = require('./interview');
+const { parseRecall, buildContext } = require('./recall');
+
+const defCache = new Map();
+let index = null, indexKey = '';
+
+function getIndex() {
+  const docs = store.getDocs(), sess = store.allSessions(), dig = store.getDigests();
+  const key = docs.map((d) => d.id).join(',') + '|' + sess.map((s) => s.id + (s.endedAt || '') + (s.compacted ? 'c' : '')).join(',') + '|' + dig.map((d) => d.id + d.from).join(',');
+  if (key !== indexKey) {
+    index = mem.buildIndex([...docs.map((d) => ({ name: d.name, text: d.text })), ...mem.sessionSources(sess), ...dig.map((d) => ({ name: `${d.level === 'year' ? 'Year' : 'Month'} digest ${d.key}`, text: d.text }))]);
+    indexKey = key;
+  }
+  return index;
+}
+function memoryFor(query, s) {
+  if (!s.useMemory) return '';
+  return mem.formatMemory(mem.search(getIndex(), query, 4), s.aboutMe);
+}
+
+async function analyze(text, ctx = '') {
+  const s = store.getSettings();
+  const hints = (store.getProfile().hints || []);
+  const raw = await claude.run(`PREVIOUS LINES:\n${ctx || '(none)'}\n\nPASSAGE: ${text}`, { model: s.fastModel, system: P.analyzeSystem(s.target, hints), timeoutMs: 40000 });
+  const j = claude.extractJson(raw);
+  if (!j) return { lang: '?', code: '', translation: text, terms: [], question: /\?\s*$/.test(text), fixed: text };
+  if (!j.fixed || typeof j.fixed !== 'string') j.fixed = text;
+  j.terms = Array.isArray(j.terms) ? j.terms.filter((t) => t && t.term && t.meaning).slice(0, 4) : [];
+  return j;
+}
+
+function recentContext(lines, n = 14) {
+  return (lines || []).slice(-n).map((l) => `${l.who}: ${l.fixed || l.text}`).join('\n');
+}
+
+async function recall(r, { question, lines, sessionId, onDelta }) {
+  const s = store.getSettings();
+  const ctx = buildContext(r, { currentLines: lines, currentId: sessionId, sessions: store.allSessions(), digests: store.getDigests() });
+  const text = await claude.run(`MEETING RECORDS (${r.label}):\n${ctx}\n\nQUESTION: ${question}`, { model: s.smartModel, system: P.recallSystem(s.target), onDelta, timeoutMs: 90000 });
+  return { text: text.trim(), usedMemory: true, recall: r.label };
+}
+
+function profileBlock() {
+  const p = store.getProfile(); const parts = [];
+  if (p.card) parts.push(p.card);
+  const facts = (p.facts || []).map((f) => '- ' + f.text);
+  if (facts.length) parts.push('Facts the user taught me:\n' + facts.join('\n'));
+  return parts.join('\n\n');
+}
+
+const wc = (t) => String(t || '').trim().split(/\s+/).filter(Boolean).length;
+const CAPS = { brief: 62, standard: 100, detailed: 150 };
+function splitSentences(t) { return String(t || '').split(/(?<=[.?!])\s+/).map((x) => x.trim()).filter(Boolean); }
+
+function parseReply(raw, length = 'standard') {
+  const j = claude.extractJson(raw);
+  let beats = [];
+  if (j && Array.isArray(j.beats)) beats = j.beats.map((x) => String(x || '').trim()).filter(Boolean);
+  else if (j && typeof j.say === 'string') beats = splitSentences(j.say);
+  else beats = splitSentences(String(raw || '').replace(/[{}"]/g, ''));
+  // safety net: never hand the user a wall of text. Drop trailing beats past the word cap (keep at least one).
+  const cap = CAPS[length] || CAPS.standard; let total = beats.reduce((n, x) => n + wc(x), 0);
+  while (beats.length > 1 && total > cap) { total -= wc(beats.pop()); }
+  const out = j && typeof j === 'object' ? j : {};
+  return {
+    beats, say: beats.join(' '), key: (out.key || []).filter(Boolean).slice(0, 4), points: (out.points || []).filter(Boolean).slice(0, 3), push: String(out.push || '').trim(),
+    missing: (out.missing || []).filter(Boolean).slice(0, 3), vocab: (out.vocab || []).filter((v) => v && v.word && v.meaning).slice(0, 2),
+  };
+}
+
+// ---- meeting briefs ----
+const briefIdx = new Map();
+function briefIndex(b) {
+  const key = b.id + (b.updatedAt || '');
+  if (!briefIdx.has(key)) briefIdx.set(key, mem.buildIndex([...(b.files || []).map((f) => ({ name: f.name, text: f.text })), ...(b.updates || []).map((u, i) => ({ name: 'Your update ' + (i + 1), text: u.text })), { name: 'Meeting description', text: b.description || '' }]));
+  return briefIdx.get(key);
+}
+function briefBlock(b, question) {
+  if (!b) return '';
+  const g = b.generated || {}; const parts = [];
+  parts.push(`Meeting: ${g.title || ''} ${g.type ? '(' + g.type + ')' : ''}\nWhat the user said about it: ${b.description || ''}`);
+  if (g.goal) parts.push('Goal: ' + g.goal); if (g.audience) parts.push('Audience: ' + g.audience); if (g.headline) parts.push('Message to land: ' + g.headline);
+  if ((g.talkingPoints || []).length) parts.push('Talking points:\n' + g.talkingPoints.map((t) => `- ${t.point} (${t.proof || ''}; ${t.source || ''})`).join('\n'));
+  if ((g.numbers || []).length) parts.push('Key numbers:\n' + g.numbers.map((n) => `- ${n.label}: ${n.value} (${n.source || ''})`).join('\n'));
+  if ((b.updates || []).length) parts.push("User's latest updates (most trusted, newest last):\n" + b.updates.map((u) => '- ' + u.text).join('\n'));
+  const hits = mem.search(briefIndex(b), question, 3).map((h) => `[${h.src}] ${h.text.slice(0, 700)}`);
+  if (hits.length) parts.push('Relevant from attached files:\n' + hits.join('\n---\n'));
+  return parts.join('\n\n').slice(0, 9000);
+}
+const INTERVIEW_DECLARED = /\b(job interview|interview(ing)? (for|with)|hiring (manager|round)|recruiter screen|screening round|candidate|job offer|technical interview round)\b/i;
+function briefDeclaresInterview(b) { return !!b && INTERVIEW_DECLARED.test(`${b.description || ''} ${(b.generated || {}).type || ''}`); }
+
+async function prepareBrief(id) {
+  const s = store.getSettings(); const b = store.getBrief(id); if (!b) throw new Error('Brief not found');
+  const src = [`DESCRIPTION:\n${b.description || '(none)'}`, `PROFILE:\n${profileBlock() || '(none)'}`,
+    ...(b.files || []).map((f) => `FILE ${f.name}:\n${f.text.slice(0, 14000)}`), (b.updates || []).length ? 'UPDATES (user, newest last):\n' + b.updates.map((u) => '- ' + u.text).join('\n') : ''].filter(Boolean).join('\n\n').slice(0, 70000);
+  const pastQ = mem.search(getIndex(), (b.description || '') + ' ' + ((b.updates || []).map((u) => u.text).join(' ')), 3);
+  const past = pastQ.length ? '\n\nPAST MEETINGS AND NOTES THAT MAY BE RELEVANT:\n' + pastQ.map((h) => `[${h.src}] ${h.text.slice(0, 600)}`).join('\n---\n') : '';
+  const raw = await claude.run(src + past, { model: s.smartModel, system: P.briefSystem(), timeoutMs: 150000 });
+  const g = claude.extractJson(raw); if (!g || !g.headline) throw new Error('Could not build the brief. Try again.');
+  return store.saveBrief({ ...b, generated: g, generatedAt: new Date().toISOString() });
+}
+
+const replyCache = new Map(); // same question in same context gives the same answer, so pressing again does not change it
+async function answer({ question, lines, sessionId, refine, previous, onDelta }) {
+  const s = store.getSettings();
+  const r = parseRecall(question);
+  if (r && !refine) { const out = await recall(r, { question, lines, sessionId, onDelta }); return { kind: 'recall', ...out }; } // recaps are always allowed
+  const brief = store.getBrief(store.getSettings().activeBrief);
+  if (looksLikeInterview(lines) || briefDeclaresInterview(brief)) {
+    return { kind: 'blocked', blocked: true, say: 'This call looks like a job interview, so live reply drafting is switched off. Notes, translation and word meanings still work, and Practice mode can rehearse with you.' };
+  }
+  const ck = [question.toLowerCase().replace(/[^\p{L}\p{N} ]/gu, '').trim(), s.activeBrief, (brief && brief.updatedAt) || '', (store.getProfile() || {}).card ? String((store.getProfile() || {}).card).length : 0, s.length, s.replyStyle, s.english, s.level].join('|');
+  if (!refine && replyCache.has(ck)) return replyCache.get(ck);
+  const memory = memoryFor(question + ' ' + recentContext(lines, 4), s);
+  const prof = profileBlock();
+  const web = s.allowWeb && needsWeb(question);
+  const bb = briefBlock(brief, question);
+  const prompt = `${bb ? `BRIEF (prepared for this meeting):\n${bb}\n\n` : ''}${prof ? `PROFILE (facts about the user):\n${prof}\n\n` : ''}${memory ? `MEMORY (their documents and past meetings):\n${memory}\n\n` : ''}RECENT CONVERSATION:\n${recentContext(lines)}\n\nTHE OTHER SIDE JUST SAID:\n${question}${refine ? `\n\nPREVIOUS REPLY:\n${previous || ''}\n\nREFINE: ${refine}` : ''}`;
+  const raw = await claude.run(prompt, {
+    model: web ? s.smartModel : (refine ? s.fastModel : s.smartModel), system: P.answerSystem(s.target, s.replyStyle, s.myVoice, s.english, s.level, s.length),
+    tools: web ? ['WebSearch', 'WebFetch'] : [], onDelta, timeoutMs: web ? 90000 : 60000,
+  });
+  const out = { kind: 'reply', ...parseReply(raw, s.length), usedMemory: !!(memory || prof || bb), usedBrief: !!bb, usedWeb: web, needsProfile: !prof && !memory && !bb };
+  if (!refine && !web && out.beats && out.beats.length) { replyCache.set(ck, out); if (replyCache.size > 80) replyCache.delete(replyCache.keys().next().value); }
+  return out;
+}
+
+async function buildProfile() {
+  const s = store.getSettings(); const docs = store.getDocs();
+  const src = docs.map((d) => `### ${d.name}\n${d.text.slice(0, 12000)}`).join('\n\n').slice(0, 60000) + (s.aboutMe ? `\n\n### About me (written by the user)\n${s.aboutMe}` : '');
+  if (src.trim().length < 40) throw new Error('Add your resume, links or a few lines about yourself first.');
+  const raw = await claude.run(src, { model: s.smartModel, system: P.profileSystem(), timeoutMs: 120000 });
+  const j = claude.extractJson(raw); if (!j || !j.card) throw new Error('Could not build the profile. Try again.');
+  return store.setProfile({ card: String(j.card), hints: (j.hints || []).map(String).slice(0, 60) });
+}
+
+async function define(term, context) {
+  const s = store.getSettings();
+  const k = `${s.target}|${term.toLowerCase()}`;
+  if (defCache.has(k)) return defCache.get(k);
+  const text = (await claude.run(`Word or phrase: ${term}\nWhere it was said: ${context || '(unknown)'}`, { model: s.fastModel, system: P.defineSystem(s.target), timeoutMs: 40000 })).trim();
+  defCache.set(k, text); return text;
+}
+
+async function notes(lines) {
+  const s = store.getSettings();
+  const t = lines.map((l) => `${l.who}: ${l.fixed || l.text}`).join('\n').slice(-60000);
+  const raw = await claude.run(`TRANSCRIPT:\n${t}`, { model: s.smartModel, system: P.notesSystem(s.target), timeoutMs: 90000 });
+  return claude.extractJson(raw) || { title: 'Meeting', summary: raw.slice(0, 600), keyPoints: [], decisions: [], actionItems: [], openQuestions: [], newWords: [] };
+}
+
+async function summarize(prompt) {
+  const s = store.getSettings();
+  return (await claude.run(prompt, { model: s.smartModel, system: 'You compress meeting memory without losing facts that matter later. Plain text, no markdown.', timeoutMs: 90000 })).trim();
+}
+// Practice: rehearsal partner. Uses the user's own documents to ask realistic questions and critique answers.
+async function practice({ mode, role, question, answerText, history, onDelta }) {
+  const s = store.getSettings();
+  const memory = mem.formatMemory(mem.search(getIndex(), `${role} experience skills projects`, 5), s.aboutMe);
+  if (mode === 'ask') {
+    return (await claude.run(`Role/situation to practise: ${role}\n\nThe user's background:\n${memory || '(none added yet)'}\n\nPreviously asked:\n${(history || []).join('\n') || '(nothing)'}\n\nAsk ONE realistic question, nothing else.`,
+      { model: s.smartModel, system: P.practiceSystem(), onDelta })).trim();
+  }
+  return (await claude.run(`Role/situation: ${role}\nQuestion: ${question}\nThe user's spoken answer: ${answerText}\n\nThe user's background:\n${memory || '(none)'}\n\nGive feedback in 4 short parts, as plain sentences: what worked, what was vague, what to add from their real background, and a tighter version they could say in their own words. Do not invent experience they do not have.`,
+    { model: s.smartModel, system: P.practiceSystem(), onDelta })).trim();
+}
+
+module.exports = { prepareBrief, briefDeclaresInterview, parseReply, buildProfile, summarize, analyze, answer, define, notes, practice, getIndex };

@@ -1,0 +1,144 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self'; media-src 'self' blob:; img-src 'self' data:">
+<meta name="color-scheme" content="dark light">
+<title>Meeting Brain</title><link rel="stylesheet" href="style.css"></head>
+<body>
+<div id="app">
+  <header class="toolbar">
+    <div class="brand"><span class="logo"></span>Meeting Brain</div>
+    <span id="live" class="pill"><span class="dot"></span><span id="liveTxt">Ready</span></span><span id="briefPill" class="pill hidden" title="Replies use this meeting brief"></span>
+    <div class="grow"></div>
+    <nav class="segmented" id="tabs">
+      <button data-t="prepare" class="on">Prepare</button><button data-t="live">Live</button><button data-t="script">Script</button><button data-t="memory">Memory</button><button data-t="notes">Notes</button><button data-t="practice">Practice</button><button data-t="history">History</button>
+    </nav>
+    <div class="grow"></div>
+    <button class="iconbtn" id="overlayBtn" title="Compact overlay (Cmd/Ctrl+Shift+Space shows or hides the window)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="14" rx="3"/><rect x="12" y="11" width="7" height="5" rx="1.5" fill="currentColor" stroke="none"/></svg></button>
+    <button class="iconbtn" id="gear" title="Settings"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></button>
+    <button class="cta" id="startBtn">Start</button>
+  </header>
+  <div id="status" class="statusbar"></div>
+  <div id="interviewBanner" class="banner hidden">This call looks like a job interview, so live reply drafting is off. Notes, translation and word meanings still work, and Practice can rehearse with you.</div>
+
+  <section id="v-prepare" class="page"><div class="wrap">
+    <div class="card"><h3>Prepare for a meeting</h3><p class="sub">Tell me what the meeting is, attach files, and add updates any time. I build your briefing, and every reply during the meeting uses it.</p>
+      <div class="row" style="margin-bottom:10px"><select id="briefPick" style="max-width:340px"></select><button class="btn sm" id="bNew">New meeting</button><button class="btn sm" id="bDel">Delete</button></div>
+      <textarea id="bDesc" rows="3" placeholder="e.g. Weekly performance review with my CEO. We'll cover this week's numbers, risks and what I need from him."></textarea>
+      <label class="fl">Files for this meeting (reports, spreadsheets, notes, decks as PDF)</label>
+      <div class="row"><button class="btn" id="bFiles">Attach files</button><span id="bFileList" class="row"></span></div>
+      <label class="fl">Latest updates (anything new that must be in the briefing)</label>
+      <div class="row" style="flex-wrap:nowrap"><input id="bUpd" placeholder="e.g. CRM migration is 70% done, blocked on data mapping until Friday"><button class="btn" id="bUpdAdd">Add</button></div>
+      <ul id="bUpdList" class="ulist"></ul>
+      <div class="row" style="margin-top:14px"><button class="btn pri" id="bGen">Prepare my brief</button><span class="hint" id="bMsg"></span></div></div>
+    <div id="briefOut"></div>
+  </div></section>
+
+  <section id="v-script" class="page hidden"><div class="wrap">
+    <div id="scriptEdit" class="card"><h3>Read from a script</h3><p class="sub">Paste your script or open a file. Press Start and read it aloud: the app follows your voice, highlights where you are and scrolls for you. Everything you say is also transcribed.</p>
+      <textarea id="scriptText" rows="12" placeholder="Paste your script here…"></textarea>
+      <div class="row" style="margin-top:12px"><button class="btn pri" id="scriptStart">Start reading</button><button class="btn" id="scriptOpen">Open a file</button><button class="btn" id="scriptClear">Clear</button></div></div>
+    <div id="scriptRead" class="hidden"><div class="scriptbar"><span class="hint" id="scriptState">Listening. Read aloud and I will follow you.</span><span class="grow"></span><label class="hint">Size <input type="range" id="scriptSize" min="22" max="60" value="34" style="width:110px"></label><button class="btn sm" id="scriptRestart">Restart</button><button class="btn sm pri" id="scriptStop">Done</button></div><div id="scriptBody" class="prompter"></div></div>
+  </div></section>
+
+  <section id="v-live" class="view hidden">
+    <div class="conv">
+      <div class="convbar"><span class="hint" id="convInfo"></span><span class="grow"></span><button class="btn sm" id="copyTx">Copy transcript</button></div>
+      <div id="capline"></div>
+      <div id="transcript"><div class="empty"><div class="orb"></div><h2>Your second brain for meetings</h2><p>Press <b>Start</b>. Everyone's voice is transcribed live with who is speaking, translated, and when someone asks you something your reply appears on the right, in your voice and from your own experience.</p><p style="font-size:12px;margin-top:14px">Use headphones so your microphone does not pick up the other side.</p></div></div>
+      <div id="ghosts" style="padding:0 22px 6px"></div>
+    </div>
+    <aside class="brain">
+      <div class="bhead"><h3>Your reply</h3><span class="hint" id="brainHint"></span></div>
+      <div class="quick" id="quick"><button class="qbtn" data-q="Give me an overview of this meeting so far">Recap</button><button class="qbtn" data-q="What happened today?">Today</button><button class="qbtn" data-q="What happened yesterday?">Yesterday</button><button class="qbtn" data-q="Give me an overview of this week">This week</button><button class="qbtn" data-q="What were the action items in the last meeting?">Last actions</button></div>
+      <div id="replies"><div class="emptyreply"><b>Your reply appears here.</b><br>When someone asks you something, a short answer in your voice shows up in seconds. You can also type a question below, or tap Recap to see what has happened so far.</div></div>
+      <form class="askbar" id="askForm"><input id="askBox" placeholder="Ask your brain anything, or paste what they said…" autocomplete="off"><button class="btn pri" type="submit">Reply</button></form>
+    </aside>
+  </section>
+
+  <section id="v-memory" class="page hidden"><div class="wrap">
+    <div class="card"><h3>Your brain card</h3><p class="sub">What the app knows about you. Every reply is written from this, so it sounds like you and never invents your experience.</p>
+      <div id="brainCard" class="brain-card"></div>
+      <div class="row" style="margin-top:12px"><button class="btn pri" id="teachBtn">Teach your brain</button><button class="btn" id="rebuildBtn">Rebuild from my documents</button><span class="hint" id="profAt"></span></div></div>
+    <div class="card"><h3>Teach it one fact</h3><p class="sub">Anything you want it to remember: a result, a project, how you handle a situation.</p>
+      <div class="row" style="flex-wrap:nowrap"><input id="factBox" placeholder="e.g. At Acme I cut report time from 3 days to 4 hours by automating the SQL pipeline."><button class="btn" id="factBtn">Remember</button></div></div>
+    <div class="card"><h3>Documents and links</h3><p class="sub">Resume, PDFs, Word files, your website, LinkedIn text. Everything stays on this computer.</p>
+      <div class="row"><button class="btn" id="addFiles">Add resume / documents</button><button class="btn" id="addLinkBtn">Add website link</button><button class="btn" id="addTextBtn">Paste text</button></div>
+      <div id="linkBox" class="row hidden" style="margin-top:10px;flex-wrap:nowrap"><input id="linkUrl" placeholder="https://your-site.com/about"><button class="btn" id="linkSave">Add</button></div>
+      <div id="pasteBox" class="hidden" style="margin-top:10px"><input id="pasteName" placeholder="Name, e.g. LinkedIn About + Experience"><textarea id="pasteText" rows="6" placeholder="Paste text here" style="margin-top:8px"></textarea><button class="btn" id="pasteSave" style="margin-top:8px">Save</button></div>
+      <div id="docs" style="margin-top:8px"></div></div>
+    <div class="card"><h3>My voice</h3><p class="sub">Paste a few emails or messages you wrote. Replies copy your rhythm and word choice.</p><textarea id="myVoice" rows="4"></textarea></div>
+    <div class="card"><h3>Long-term memory</h3><p class="hint" id="usage"></p><div class="row" style="margin-top:10px"><button class="btn" id="compactBtn">Shrink old meetings now</button></div></div>
+  </div></section>
+
+  <section id="v-notes" class="page hidden"><div class="wrap"><div class="card"><div class="row" style="justify-content:space-between"><h3>Meeting notes</h3><button class="btn" id="notesBtn">Make notes now</button></div><div id="notes" class="notes"><p class="hint">Notes are written automatically when you stop.</p></div></div></div></section>
+
+  <section id="v-practice" class="page hidden"><div class="wrap"><div class="card"><h3>Practice</h3><p class="sub">Rehearse a presentation, a hard conversation or an interview against your own background. Rehearsal only, so it is off during a live call.</p>
+    <input id="pRole" placeholder="What are you practising? e.g. Quarterly business review with the CEO">
+    <div class="row" style="margin:12px 0"><button class="btn pri" id="pAsk">Ask me a question</button></div><div id="pQ" class="pq"></div>
+    <label class="fl">Your answer</label><textarea id="pAns" rows="4" placeholder="Type it, or press the mic and say it"></textarea>
+    <div class="row" style="margin-top:10px"><button class="btn" id="pMic">🎤 Speak answer</button><button class="btn pri" id="pGo">Give feedback</button></div><label class="fl">Feedback</label><div id="pFb" class="pq"></div></div></div></section>
+
+  <section id="v-history" class="page hidden"><div class="wrap"><div class="card"><h3>Past meetings</h3><p class="sub">Their notes feed your memory when "Use my memory" is on.</p><div id="hist"></div></div></div></section>
+</div>
+
+<div id="settings" class="pop settings hidden">
+  <div class="srow"><span>Instant English translation (any language)</span><label class="sw"><input type="checkbox" data-set="instantTranslate"><i></i></label></div>
+  <div class="srow"><span>Reply to questions automatically</span><label class="sw"><input type="checkbox" data-set="autoAnswer"><i></i></label></div>
+  <div class="srow"><span>Use my memory</span><label class="sw"><input type="checkbox" data-set="useMemory"><i></i></label></div>
+  <div class="srow"><span>Web for current facts</span><label class="sw"><input type="checkbox" data-set="allowWeb"><i></i></label></div>
+  <div class="srow"><span>Float above all apps</span><label class="sw"><input type="checkbox" data-set="pinOnTop"><i></i></label></div>
+  <div class="srow"><span>Window opacity</span><input type="range" data-set="opacity" min="50" max="100" step="5" style="width:130px"></div>
+  <div class="srow"><span>Translate into</span><select id="target" data-set="target"></select></div>
+  <div class="srow"><span>My English</span><select data-set="english"><option value="indian-professional">Professional Indian</option><option value="neutral">Neutral</option></select></div>
+  <div class="srow"><span>Vocabulary</span><select data-set="level"><option value="simple">Simple</option><option value="medium">Medium</option><option value="elevated">Elevated</option></select></div>
+  <div class="srow"><span>Reply length</span><select data-set="length"><option value="brief">Brief</option><option value="standard">Standard</option><option value="detailed">Detailed</option></select></div>
+  <div class="srow"><span>Reply text size</span><input type="range" data-set="textSize" min="16" max="32" step="1" style="width:130px"></div>
+  <div class="srow"><span>Transcribe only (no replies)</span><label class="sw"><input type="checkbox" data-set="transcribeOnly"><i></i></label></div>
+  <div class="srow"><span>Reply tone</span><select data-set="replyStyle"><option value="natural">Natural</option><option value="concise">Concise</option><option value="confident">Confident</option><option value="warm">Warm</option></select></div>
+  <div class="srow"><span>Share anonymous usage counts</span><label class="sw"><input type="checkbox" data-set="telemetry"><i></i></label></div>
+  <div class="srow"><span>Account, Claude connection, data and updates</span><button class="btn" id="openAcct">Open</button></div>
+  <div class="srow"><span>Speech accuracy</span><select data-set="whisper"><option value="tiny">Fastest</option><option value="base">Balanced</option><option value="small">Best</option></select></div>
+</div>
+<div id="pop" class="pop hidden"></div>
+
+<div id="acct" class="modal hidden"><div class="sheet" style="max-width:560px">
+  <h2>Account and data</h2>
+  <h3 style="margin:14px 0 4px;font-size:15px">Claude connection</h3>
+  <p id="acClaude" class="muted"></p>
+  <div class="row"><input id="acKey" type="password" placeholder="Paste your Anthropic API key (sk-ant-...)" autocomplete="off" style="flex:1"><button class="btn pri" id="acSave">Save key</button><button class="btn" id="acRemove">Remove</button></div>
+  <p class="muted" style="font-size:13px">Your key is encrypted with your computer's keychain and sent only to Anthropic. Get one at console.anthropic.com. Without a key the app uses the Claude CLI you signed in to.</p>
+  <h3 style="margin:18px 0 4px;font-size:15px">Your data</h3>
+  <p id="acData" class="muted"></p>
+  <div class="row"><button class="btn" id="acOpen">Open data folder</button></div>
+  <h3 style="margin:18px 0 4px;font-size:15px">Your account</h3>
+  <p id="acAuth" class="muted"></p>
+  <div id="acAuthRow" class="row"><input id="acEmail" type="email" placeholder="you@company.com" style="flex:1"><button class="btn" id="acSend">Email me a code</button></div>
+  <div id="acCodeRow" class="row hidden"><input id="acCode" inputmode="numeric" placeholder="6-digit code" style="flex:1"><button class="btn pri" id="acVerify">Sign in</button></div>
+  <button class="btn hidden" id="acOut">Sign out</button>
+  <h3 style="margin:18px 0 4px;font-size:15px">Updates</h3>
+  <p id="acUpd" class="muted"></p>
+  <div class="row"><button class="btn" id="acCheck">Check for updates</button><button class="btn pri hidden" id="acInstall">Restart to update</button></div>
+  <p id="acMsg" class="muted" role="status"></p>
+  <div class="row" style="justify-content:flex-end"><button class="btn" id="acClose">Close</button></div>
+</div></div>
+
+<div id="consent" class="modal hidden"><div class="sheet" style="max-width:520px">
+  <h2>Before you start</h2>
+  <p>Meeting Brain transcribes this call on your computer and sends the text (not audio) to your own Claude account for translation and replies. This window stays visible on screen share and recordings.</p>
+  <p>Many places require everyone on a call to agree to transcription. Tell the others, and continue only if they are fine with it.</p>
+  <label class="row" style="margin:14px 0;cursor:pointer;flex-wrap:nowrap;align-items:flex-start"><input type="checkbox" id="consentChk" style="width:auto;margin-top:3px"><span>Everyone on this call knows it is being transcribed and is okay with it.</span></label>
+  <div class="row" style="justify-content:flex-end"><button class="btn" id="consentNo">Cancel</button><button class="btn pri" id="consentGo" disabled>Start transcribing</button></div>
+</div></div>
+
+<div id="onboard" class="modal hidden"><div class="sheet">
+  <h2>Teach your brain who you are</h2>
+  <p>Two minutes now means every reply sounds like you and uses your real work. Skip any box you want.</p>
+  <label class="fl">Your name, role and where you work</label><textarea id="ob1" rows="2" placeholder="e.g. Gokul Dhamodaran, Business Analyst at Acme, 4 years in data and analytics"></textarea>
+  <label class="fl">What you do day to day, and your best projects with results</label><textarea id="ob2" rows="4" placeholder="e.g. I build dashboards and SQL pipelines. Cut reporting time from 3 days to 4 hours. Built Vantage, an AI job search agent."></textarea>
+  <label class="fl">Skills and tools</label><textarea id="ob3" rows="2" placeholder="SQL, Tableau, Python, Supabase, stakeholder management"></textarea>
+  <label class="fl">Websites and profile links (one per line)</label><textarea id="ob4" rows="2" placeholder="https://your-site.com"></textarea>
+  <label class="fl">How you like to come across</label><textarea id="ob5" rows="2" placeholder="Calm, structured, practical. Simple words with a few polished ones."></textarea>
+  <div class="row" style="justify-content:flex-end;margin-top:18px"><button class="btn" id="obLater">Later</button><button class="btn pri" id="obSave">Build my brain</button></div>
+</div></div>
+<script src="vad.js"></script><script src="follow.js"></script><script src="assembler.js"></script><script src="audio.js"></script><script src="app.js"></script>
+</body></html>
