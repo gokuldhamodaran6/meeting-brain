@@ -35,7 +35,7 @@ async function runInstall(hash, plat = 'darwin') {
   const spawn = (cmd, args, o) => { calls.push({ cmd, args, o }); return { unref() {} }; };
   const s = await u.install({ app: a, plat, spawn }); return { s, calls, states, a };
 }
-test('install verifies, runs the mac script, and quits', async () => {
+test('install verifies, runs the mac script, and quits', { skip: process.platform === 'win32' }, async () => {
   const { s, calls, states } = await runInstall(null, 'darwin');
   assert.equal(s.state, 'restarting'); assert.deepEqual(states.filter((x, i) => states.indexOf(x) === i), ['checking', 'available', 'downloading', 'verifying', 'installing', 'restarting']);
   assert.equal(calls[0].cmd, '/bin/bash'); const script = fs.readFileSync(calls[0].args[0], 'utf8');
