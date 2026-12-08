@@ -82,7 +82,7 @@ test('reply drafter: first person, no invention, voice + style applied', () => {
 test('finds claude outside PATH (e.g. ~/.local/bin)', () => {
   const os = require('os'), path = require('path'), fs = require('fs');
   const home = fs.mkdtempSync(path.join(os.tmpdir(), 'home-')); fs.mkdirSync(path.join(home, '.local', 'bin'), { recursive: true });
-  const bin = path.join(home, '.local', 'bin', 'claude'); fs.writeFileSync(bin, '#!/bin/sh\n'); fs.chmodSync(bin, 0o755);
+  const bin = path.join(home, '.local', 'bin', process.platform === 'win32' ? 'claude.exe' : 'claude'); fs.writeFileSync(bin, '#!/bin/sh\n'); fs.chmodSync(bin, 0o755);
   const oldHome = process.env.HOME, oldPath = process.env.PATH, oldUp = process.env.USERPROFILE;
   process.env.HOME = home; process.env.USERPROFILE = home; process.env.PATH = '/nonexistent';
   delete require.cache[require.resolve('../src/main/claude')];
