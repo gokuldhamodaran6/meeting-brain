@@ -9,7 +9,7 @@ create policy "own profile read" on public.profiles for select using (auth.uid()
 
 create table public.events (
   id bigint generated always as identity primary key,
-  device_id uuid not null, name text not null check (name in ('install','app_open','onboarded','brief_generated','meeting_started','meeting_ended','reply_used','script_used','practice_used','claude_connected','update_installed','signed_in')),
+  device_id uuid not null, name text not null check (name in ('install','app_open','onboarded','brief_generated','meeting_started','meeting_ended','reply_used','script_used','practice_used','claude_connected','ai_connected','update_installed','signed_in')),
   props jsonb not null default '{}'::jsonb check (pg_column_size(props) < 512),
   app_version text, platform text, at timestamptz not null default now());
 alter table public.events enable row level security;
@@ -53,3 +53,19 @@ $$;
 -- Owners can read the owner list; nobody can write it from the client.
 drop policy if exists owners_read on public.owners;
 create policy owners_read on public.owners for select using (public.is_owner());
+
+-- Every new sign-in gets a profile row automatically (free plan).
+create or replace function public.handle_new_user() returns trigger
+language plpgsql security definer set search_path = public as $$
+begin
+  insert into public.profiles (id, email) values (new.id, coalesce(new.email, '')) on conflict (id) do nothing;
+  return new;
+end $$;
+drop trigger if exists on_auth_user_created on auth.users;
+create trigger on_auth_user_created after insert on auth.users for each row execute function public.handle_new_user();
+
+-- The owner can read usage and all profiles (owner console). Nobody else can.
+create policy "owner reads events" on public.events for select to authenticated using (public.is_owner());
+create policy "owner reads profiles" on public.profiles for select to authenticated using (public.is_owner());
+create policy "owner manages announcements" on public.announcements for all to authenticated using (public.is_owner()) with check (public.is_owner());
+create policy "owner manages releases" on public.releases for all to authenticated using (public.is_owner()) with check (public.is_owner());
