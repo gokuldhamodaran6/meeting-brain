@@ -44,4 +44,13 @@ async function draftEmail(input, opts = {}) {
   if (!out.body) throw new Error('I could not write that. Try again with a bit more detail.');
   return out;
 }
-module.exports = { draftEmail, build, parse, SYSTEM };
+// Follow-up email for a saved meeting (used by the "Draft follow-up" button after a meeting).
+async function followUp(sessionId, extra = '') {
+  const sess = store.getSession(sessionId); if (!sess) throw new Error('Meeting not found.');
+  const n = (sess.notes) || {};
+  const notes = [n.summary && 'Summary: ' + n.summary, (n.decisions || []).length && 'Decisions:\n' + n.decisions.map((x) => '- ' + x).join('\n'), (n.actionItems || []).length && 'Action items:\n' + n.actionItems.map((a) => `- ${a.who || ''}: ${a.what || ''} ${a.when || ''}`).join('\n'), (n.openQuestions || []).length && 'Open questions:\n' + n.openQuestions.map((x) => '- ' + x).join('\n')].filter(Boolean).join('\n\n');
+  const transcript = (sess.lines || []).slice(-80).map((l) => `${l.who || ''}: ${l.fixed || l.text}`).join('\n');
+  const people = [...new Set((sess.lines || []).map((l) => l.who).filter((w) => w && w !== 'You' && w !== 'Them'))].join(', ');
+  return draftEmail({ instruction: `Write a follow-up email after our meeting "${sess.title}". ${extra}`.trim(), thread: `MEETING NOTES:\n${notes || '(no notes yet)'}\n\nTRANSCRIPT (end of meeting):\n${transcript}`, subject: sess.title, to: people });
+}
+module.exports = { followUp, draftEmail, build, parse, SYSTEM };

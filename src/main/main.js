@@ -204,6 +204,8 @@ h('brief:delete', ({ id }) => { store.deleteBrief(id); if (store.getSettings().a
 h('profile:get', () => store.getProfile());
 h('profile:build', () => brain.buildProfile());
 h('profile:addFact', ({ text }) => { if (!text || text.trim().length < 5) throw new Error('Write the fact in a full sentence.'); return store.addFact(text); });
+h('brain:ask', ({ question, reqId }) => brain.ask(question, (_d, full) => push('brain:delta', { reqId, text: full })));
+h('email:followup', ({ sessionId, extra }) => require('./email').followUp(sessionId, extra));
 h('brain:answer', ({ question, lines, reqId, sessionId, refine, previous }) => brain.answer({ question, lines, sessionId, refine, previous, onDelta: (_d, full) => push('brain:delta', { reqId, text: full }) }));
 h('brain:define', ({ term, context }) => brain.define(term, context));
 h('brain:notes', ({ lines }) => brain.notes(lines));

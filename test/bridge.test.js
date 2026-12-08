@@ -23,3 +23,8 @@ test('bridge: token, origin and drafting', async () => {
   const bad = await fetch(u + '/draft', { method: 'POST', headers: { authorization: 'Bearer mbx_secret' }, body: '{}' }); assert.equal(bad.status, 400);
   bridge.stop();
 });
+test('follow-up email uses the meeting notes', async () => {
+  store.saveSession({ id: 's1', title: 'Pricing call', startedAt: new Date().toISOString(), lines: [{ who: 'Dana', text: 'Please send pricing by Friday' }, { who: 'You', text: 'Will do' }], notes: { summary: 'Agreed to send pricing.', decisions: ['Team tier'], actionItems: [{ who: 'Gokul', what: 'Send pricing', when: 'Friday' }], openQuestions: [] } });
+  const r = await email.followUp('s1'); assert(r.body.length > 10);
+  assert(lastPrompt.includes('Agreed to send pricing.') && lastPrompt.includes('Send pricing') && lastPrompt.includes('Dana'));
+});

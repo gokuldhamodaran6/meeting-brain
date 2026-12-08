@@ -82,7 +82,7 @@ async function onSegment(label, audio) {
   try {
     const r = await mb.call('stt:transcribe', { audio, model: S.whisper, embed: stream === 'sys', instant: S.instantTranslate !== false && S.target === 'English' });
     if (r.names) { let ch = false; for (const k in r.names) if (spkNames[k] !== r.names[k]) { spkNames[k] = r.names[k]; ch = true; } if (ch) renderAll(); }
-    if (r.count && r.count !== spkCount) { const was = spkCount; spkCount = r.count; if (was < 2 && spkCount >= 2) renderAll(); }
+    if (r.count && r.count !== spkCount) { const was = spkCount; spkCount = r.count; if (was < 2 && spkCount >= 2) renderAll(); if (spkCount > was && was >= 1 && !(r.names && r.names[spkCount - 1])) status('A new voice joined. Click their name in the transcript to tell me who it is.', false, true); }
     const text = (r.text || '').replace(/\s+/g, ' ').trim();
     if (!soloChecked && lines.length >= 4 && running) { soloChecked = true; $('#soloHint').classList.toggle('hidden', captures.length > 1); }
     if (!text || (text.split(' ').length < 2 && text.length < 4)) return;
@@ -333,6 +333,16 @@ function renderNotes(n) {
   $('#notes').innerHTML = `<h3 style="margin:8px 0">${esc(n.title)}</h3><p>${esc(n.summary)}</p><h4>Key points</h4>${ul(n.keyPoints)}<h4>Decisions</h4>${ul(n.decisions)}<h4>Action items</h4>${ul(n.actionItems)}<h4>Open questions</h4>${ul(n.openQuestions)}<h4>New words</h4>${ul(n.newWords)}`;
 }
 $('#notesBtn').onclick = makeNotes;
+$('#copyNotes').onclick = async () => { const t = $('#notes').innerText.trim(); if (!t) return status('No notes yet.', true); await navigator.clipboard.writeText(t); status('Notes copied. Paste them anywhere.'); };
+$('#followBtn').onclick = async () => {
+  const out = $('#followOut'); if (!session || !session.id) return status('Open or finish a meeting first.', true);
+  out.classList.remove('hidden'); out.innerHTML = '<p class="hint">Writing your follow-up…</p>';
+  try { await mb.call('session:save', session).catch(() => {}); const r = await mb.call('email:followup', { sessionId: session.id });
+    out.innerHTML = `<label class="fl">Subject</label><input id="fuSub" value="${esc(r.subject || ('Follow-up: ' + (session.title || '')))}" style="width:100%"><label class="fl">Email</label><textarea id="fuBody" rows="12" style="width:100%">${esc(r.body)}</textarea><div class="row" style="margin-top:8px"><button class="btn pri" id="fuCopy">Copy email</button><button class="btn" id="fuMail">Open in my mail app</button><span class="hint">Fill in any [check: …] parts before sending.</span></div>`;
+    $('#fuCopy').onclick = async () => { await navigator.clipboard.writeText($('#fuSub').value + '\n\n' + $('#fuBody').value); status('Email copied.'); };
+    $('#fuMail').onclick = () => mb.call('open:url', { url: 'mailto:?subject=' + encodeURIComponent($('#fuSub').value) + '&body=' + encodeURIComponent($('#fuBody').value) });
+  } catch (e) { out.innerHTML = `<p class="hint">${esc(e.message)}</p>`; }
+};
 
 // ---------- overlay ----------
 async function setCompact(on) { if (overlay === on) return; overlay = on; document.body.classList.toggle('overlay', on); $('#overlayBtn').classList.toggle('on', on); if (on) view('live'); await mb.call('win:overlay', { on }); }
@@ -419,6 +429,14 @@ function drawHistory() {
   for (const s of h.sort((a, b) => (a.startedAt < b.startedAt ? 1 : -1))) { const d = new Date(s.startedAt); const mk = d.toLocaleString(undefined, { month: 'long', year: 'numeric' }); const dk = d.toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' }); if (!byMonth.has(mk)) byMonth.set(mk, new Map()); const days = byMonth.get(mk); if (!days.has(dk)) days.set(dk, []); days.get(dk).push(s); }
   $('#hist').innerHTML = [...byMonth].map(([m, days]) => `<div class="hmonth"><h4>${esc(m)} <small>${[...days.values()].reduce((n, a) => n + a.length, 0)} meetings</small></h4>${[...days].map(([d, list]) => `<div class="hday"><span class="hdlabel">${esc(d)}</span>${list.map((s) => `<div class="hist"><span><b>${esc(s.title)}</b><br><small class="hint">${esc(new Date(s.startedAt).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' }))} · ${s.lines} lines</small></span><span class="row"><button class="btn sm" data-open="${s.id}">Open</button><button class="btn sm" data-exp="${s.id}">Export</button><button class="btn sm" data-del="${s.id}">Delete</button></span></div>`).join('')}</div>`).join('')}</div>`).join('');
 }
+let askBusy = false;
+async function askAll() {
+  const q = $('#askAll').value.trim(); if (q.length < 3 || askBusy) return; askBusy = true; const out = $('#askAllOut'); out.classList.remove('hidden'); out.innerHTML = '<p class="hint">Searching your meetings…</p>'; const reqId = 'ask' + Date.now(); askReq = reqId;
+  try { const r = await mb.call('brain:ask', { question: q, reqId }); out.innerHTML = `<div class="answer">${esc(r.text).replace(/\n/g, '<br>')}</div><p class="hint">From ${esc(r.recall || 'your meetings')}.</p>`; }
+  catch (e) { out.innerHTML = `<p class="hint">${esc(e.message)}</p>`; } askBusy = false;
+}
+let askReq = null;
+$('#askAllGo').onclick = askAll; $('#askAll').onkeydown = (e) => { if (e.key === 'Enter') askAll(); };
 async function refreshVoices() {
   const el = $('#voiceList'); if (!el) return; const v = await mb.call('speaker:voices').catch(() => []);
   el.innerHTML = v.length ? v.map((x) => `<div class="tle"><span class="avatar c1" style="width:30px;height:30px;font-size:12px">${esc(initials(x.name))}</span><span><b>${esc(x.name)}</b></span><button class="btn sm" data-forget="${esc(x.name)}">Forget</button></div>`).join('') : '<p class="hint">No voices saved yet.</p>';

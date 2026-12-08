@@ -66,6 +66,9 @@
   </section>
 
   <section id="v-memory" class="page hidden"><div class="wrap">
+    <div class="card"><h3>Ask all my meetings</h3><p class="sub">Any question, any time span. “What did we agree with Dana about pricing?” “What did I promise last month?” “Everything about the CRM project.”</p>
+      <div class="row" style="flex-wrap:nowrap"><input id="askAll" placeholder="Ask about any meeting you have taken…"><button class="btn pri" id="askAllGo">Ask</button></div>
+      <div id="askAllOut" class="askout hidden"></div></div>
     <div class="card"><h3>Voices I recognise</h3><p class="sub">In a meeting, click a speaker's name and type who it is. Next time, I will name that voice on my own. Voiceprints stay on your computer.</p><div id="voiceList"></div></div>
     <div class="card"><h3>Every meeting, by year, month and day</h3><p class="sub">Kept for life. Ask your brain about any of them, even months later.</p><div id="timeline"></div></div>
     <div class="card"><h3>Your brain card</h3><p class="sub">What the app knows about you. Every reply is written from this, so it sounds like you and never invents your experience.</p>
@@ -82,7 +85,7 @@
     <div class="card"><h3>Long-term memory</h3><p class="hint" id="usage"></p><div class="row" style="margin-top:10px"><button class="btn" id="compactBtn">Shrink old meetings now</button></div></div>
   </div></section>
 
-  <section id="v-notes" class="page hidden"><div class="wrap"><div class="card"><div class="row" style="justify-content:space-between"><h3>Meeting notes</h3><button class="btn" id="notesBtn">Make notes now</button></div><div id="notes" class="notes"><p class="hint">Notes are written automatically when you stop.</p></div></div></div></section>
+  <section id="v-notes" class="page hidden"><div class="wrap"><div class="card"><div class="row" style="justify-content:space-between"><h3>Meeting notes</h3><span class="row"><button class="btn" id="followBtn">Draft follow-up email</button><button class="btn" id="copyNotes">Copy notes</button><button class="btn" id="notesBtn">Make notes now</button></span></div><div id="followOut" class="askout hidden"></div><div id="notes" class="notes"><p class="hint">Notes are written automatically when you stop.</p></div></div></div></section>
 
   <section id="v-practice" class="page hidden"><div class="wrap"><div class="card"><h3>Practice</h3><p class="sub">Rehearse a presentation, a hard conversation or an interview against your own background. Rehearsal only, so it is off during a live call.</p>
     <input id="pRole" placeholder="What are you practising? e.g. Quarterly business review with the CEO">

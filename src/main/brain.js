@@ -108,6 +108,13 @@ async function prepareBrief(id) {
 }
 
 const replyCache = new Map(); // same question in same context gives the same answer, so pressing again does not change it
+// Ask anything across ALL saved meetings (by topic, person, date). Not a spoken reply: a clear answer with where it came from.
+async function ask(question, onDelta) {
+  const q = String(question || '').trim(); if (q.length < 3) throw new Error('Type a question.');
+  const r = parseRecall(q) || { scope: 'search', label: 'all saved meetings' };
+  const out = await recall(r, { question: q, lines: [], sessionId: null, onDelta });
+  return out;
+}
 async function answer({ question, lines, sessionId, refine, previous, onDelta }) {
   const s = store.getSettings();
   const r = parseRecall(question);
@@ -172,4 +179,4 @@ async function practice({ mode, role, question, answerText, history, onDelta }) 
     { model: s.smartModel, system: P.practiceSystem(), onDelta })).trim();
 }
 
-module.exports = { prepareBrief, briefDeclaresInterview, parseReply, buildProfile, summarize, analyze, answer, define, notes, practice, getIndex };
+module.exports = { ask, prepareBrief, briefDeclaresInterview, parseReply, buildProfile, summarize, analyze, answer, define, notes, practice, getIndex };
