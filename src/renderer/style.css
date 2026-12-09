@@ -330,3 +330,12 @@ body.overlay .askpanel,body.overlay .askbtn{display:none!important}
 
 .oi{display:flex;gap:10px;align-items:flex-start;padding:7px 0;border-bottom:1px solid var(--line);cursor:pointer}.oi small{display:block;color:var(--tx2);font-size:12px}.oi.od b,.bad{color:#ff6b61}.oi input{margin-top:4px}
 #weekBody ul{margin:4px 0 10px;padding-left:18px}#weekBody small{color:var(--tx2)}#peopleBody small{opacity:.6;margin-left:4px}
+
+.s60wrap{border:1px solid var(--line);border-radius:14px;padding:12px 14px;margin:6px 0 14px;background:rgba(10,132,255,.06)}.s60h{display:flex;align-items:center;gap:10px;margin-bottom:4px}.s60h .btn{margin-left:auto}
+.s60 h4{margin:8px 0 2px;font-size:11px;text-transform:uppercase;letter-spacing:.04em;color:var(--tx2)}.s60 ul{margin:2px 0 6px;padding-left:18px}.s60>b{display:block;font-size:15px;margin-bottom:2px}
+
+.dg-digest .dg-title{display:none}.dg-h{margin:10px 0 2px;font-size:11px;text-transform:uppercase;letter-spacing:.04em;color:var(--tx2)}.dg-list{margin:2px 0 6px;padding-left:18px}.dg-meta,.dg-more{color:var(--tx2);font-size:12px}.dg-s-overdue .dg-h{color:#ff6b61}
+
+.liveintel{margin:6px 22px 0;display:flex;flex-direction:column;gap:6px}
+.lf{display:flex;gap:10px;align-items:flex-start;padding:8px 12px;border-radius:12px;background:rgba(255,196,0,.12);border:1px solid rgba(255,196,0,.35);font-size:13px}.lf.w{background:rgba(255,107,97,.13);border-color:rgba(255,107,97,.45)}.lf button{margin-left:auto;background:none;border:0;color:inherit;font-size:16px;cursor:pointer;line-height:1}
+.lc{border:1px solid var(--line);border-radius:12px;padding:6px 10px;font-size:13px}.lch{background:none;border:0;color:var(--tx2);font:inherit;cursor:pointer;padding:2px 0}.li{display:flex;gap:8px;align-items:flex-start;padding:4px 0}.li span{flex:1}.li.ok{opacity:.65}.li button{background:none;border:1px solid var(--line);border-radius:8px;color:inherit;cursor:pointer;padding:0 7px}

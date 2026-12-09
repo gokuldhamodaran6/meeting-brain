@@ -134,9 +134,31 @@ function commit(c) {
   provBuf.delete(c.key);
   lines.push(l); renderLine(l); $('#capline').dataset.last = c.text;
   clearTimeout(ivTimer); ivTimer = setTimeout(() => mb.call('interview:check', { lines: lines.slice(-60).map((x) => ({ text: x.fixed || x.text })) }).then((v) => { interview = !!v; $('#interviewBanner').classList.toggle('hidden', !interview); }).catch(() => {}), 700);
-  enqueue(l);
+  enqueue(l); liveFeed(l);
 }
 const aq = []; let aRun = 0; const QRE = /\?\s*$|^(what|why|how|who|when|where|which|can|could|would|should|do|does|did|is|are|will|tell|explain|describe)\b/i;
+// ---- live: promises and decisions as they are said, and numbers that clash with the record ----
+let liveFlags = [], liveItems = [], intelOpen = false;
+async function liveFeed(l) {
+  try {
+    const r = await mb.call('live:feed', { sessionId: session && session.id, briefId: S.activeBrief, line: { id: l.id, text: l.text, stream: l.stream, ts: l.ts }, who: nameOf(l) });
+    if (r.flags.length) liveFlags = [...r.flags.map((f) => ({ ...f, k: Math.random().toString(36).slice(2) })), ...liveFlags].slice(0, 5);
+    liveItems = r.all || liveItems; drawIntel();
+  } catch {}
+}
+function drawIntel() {
+  const box = $('#liveIntel'); const items = liveItems.filter((i) => i.status !== 'dismissed'); const open = items.length > 0 || liveFlags.length > 0;
+  box.classList.toggle('hidden', !open); if (!open) return;
+  const kind = { action: 'Promise', decision: 'Decision', question: 'Open question' };
+  box.innerHTML = liveFlags.map((f) => `<div class="lf ${f.severity === 'warn' ? 'w' : ''}"><span>${esc(f.message)}</span><button data-lfx="${f.k}" title="Dismiss">×</button></div>`).join('')
+    + (items.length ? `<div class="lc"><button class="lch" data-lcopen>${intelOpen ? '▾' : '▸'} Captured as you talk (${items.length})</button>${intelOpen ? items.map((i) => `<div class="li ${i.status === 'confirmed' ? 'ok' : ''}"><span><b>${esc(kind[i.kind] || i.kind)}</b> ${i.kind === 'action' ? esc(i.who) + ': ' : ''}${esc(i.what)}${i.whenText ? ` <small>${esc(i.whenText)}</small>` : ''}</span><button data-lc="confirm" data-id="${esc(i.id)}" title="Keep">✓</button><button data-lc="dismiss" data-id="${esc(i.id)}" title="Remove">×</button></div>`).join('') : ''}</div>` : '');
+}
+document.addEventListener('click', async (e) => {
+  const x = e.target.closest('[data-lfx]'); if (x) { liveFlags = liveFlags.filter((f) => f.k !== x.dataset.lfx); drawIntel(); return; }
+  if (e.target.closest('[data-lcopen]')) { intelOpen = !intelOpen; drawIntel(); return; }
+  const b = e.target.closest('[data-lc]'); if (!b) return;
+  try { liveItems = await mb.call('live:act', { sessionId: session && session.id, op: b.dataset.lc, id: b.dataset.id }); drawIntel(); } catch {}
+});
 function enqueue(l) {
   if (l.stream === 'sys' && QRE.test(l.text)) aq.unshift(l); else aq.push(l);
   while (aq.length > 8) { const old = aq.shift(); old.analyzed = true; old.fixed = old.text; renderLine(old); } // fall behind gracefully: show raw text
@@ -359,7 +381,7 @@ async function start(resume) {
     // Room meeting: the one microphone hears everyone, so it is treated like the "other side" and split into voices.
     const m = new Capture(roomMode ? 'Them' : 'You', mic, onSegment, null, { denoise: S.denoise !== false, onPartial }); await m.start(); captures.push(m);
     if (!(resume && session)) session = { id: 's' + Date.now(), title: (brief && (brief.name || (brief.generated && brief.generated.title))) || 'Meeting ' + new Date().toLocaleString(), startedAt: new Date().toISOString(), lines: [], briefId: brief && brief.id };
-    if (!(resume && session)) { lines = []; seq = 0; interview = false; $('#interviewBanner').classList.add('hidden'); } renderAll(); $('#lastBar').classList.add('hidden'); shown = null; view('live'); paused = false; $('#endBtn').classList.add('hidden');
+    if (!(resume && session)) { lines = []; seq = 0; liveFlags = []; liveItems = []; intelOpen = false; try { drawIntel(); } catch {} interview = false; $('#interviewBanner').classList.add('hidden'); } renderAll(); $('#lastBar').classList.add('hidden'); shown = null; view('live'); paused = false; $('#endBtn').classList.add('hidden');
     running = true; setLive(true); showMode(); if (S.autoCompact !== false) setCompact(true); status(sttReady ? 'Listening…' : 'Loading the speech model (first run downloads it once)…', false, true);
     saveTimer = setInterval(autosave, 20000);
   } catch (e) { status('Could not start: ' + e.message, true); captures.forEach((c) => c.stop()); captures = []; }
@@ -405,7 +427,7 @@ async function makeNotes() {
   if (!lines.length) { $('#notes').innerHTML = '<p class="hint">Nothing transcribed yet.</p>'; return; }
   $('#notes').innerHTML = '<p class="hint">Writing notes…</p>';
   try {
-    const n = await mb.call('brain:notes', { lines: lines.map((l) => ({ who: nameOf(l), text: l.text, fixed: l.fixed })) });
+    const n = await mb.call('brain:notes', { sessionId: (shown || session || {}).id, lines: lines.map((l) => ({ who: nameOf(l), text: l.text, fixed: l.fixed })) });
     if (session) { session.notes = n; session.title = n.title || session.title; session.endedAt = new Date().toISOString(); autosave(); }
     renderNotes(n); return n;
   } catch (e) { $('#notes').innerHTML = `<p class="hint">Could not write notes: ${esc(e.message)}</p>`; }
@@ -413,6 +435,13 @@ async function makeNotes() {
 function renderNotes(n, meta) {
   const ul = (a) => (a && a.length ? `<ul>${a.map((x) => `<li>${esc(typeof x === 'string' ? x : x.who ? `${x.who}: ${x.what} ${x.when || ''}` : x.term ? `${x.term}: ${x.meaning}` : JSON.stringify(x))}</li>`).join('')}</ul>` : '<p class="hint">None</p>');
   $('#notes').innerHTML = `<h3 style="margin:8px 0 2px">${esc(n.title)}</h3>${meta ? `<p class="hint" style="margin:0 0 8px">${meta}</p>` : ''}<p>${esc(n.summary)}</p><h4>Key points</h4>${ul(n.keyPoints)}<h4>Decisions</h4>${ul(n.decisions)}<h4>Action items</h4>${ul(n.actionItems)}<h4>Open questions</h4>${ul(n.openQuestions)}<h4>New words</h4>${ul(n.newWords)}`;
+  const cur = shown || session; if (cur && cur.id && n.summary) showS60(cur.id);
+}
+// 60-second read at the top of the notes: instant from the notes, upgraded by the AI a moment later.
+async function showS60(id) {
+  if (!id || !$('#notes')) return; const box = document.createElement('div'); box.id = 's60box'; box.className = 's60wrap'; $('#notes').prepend(box);
+  const paint = (r, up) => { if ($('#s60box') !== box) return; box.innerHTML = `<div class="s60h"><b>60-second read</b><span class="hint">${r.words} words${up ? ' · improving…' : ''}</span><button class="btn sm" id="s60copy">Copy</button></div>${r.html}`; box.querySelector('#s60copy').onclick = async () => { await navigator.clipboard.writeText(r.text); status('60-second read copied.'); }; };
+  try { const a = await mb.call('brain:s60', { id, ai: false }); paint(a, a.source === 'notes'); if (a.source === 'notes' && !a.archived && !(S && S.providerDown)) { const b = await mb.call('brain:s60', { id, ai: true }); paint(b, false); } } catch { if ($('#s60box') === box) box.remove(); }
 }
 $('#notesBtn').onclick = makeNotes;
 $('#copyNotes').onclick = async () => { const t = $('#notes').innerText.trim(); if (!t) return status('No notes yet.', true); await navigator.clipboard.writeText(t); status('Notes copied. Paste them anywhere.'); };
@@ -468,7 +497,18 @@ async function refreshUsage() {
   try { const u = await mb.call('memory:usage'); const kb = (n) => (n / 1024 < 1000 ? Math.round(n / 1024) + ' KB' : (n / 1048576).toFixed(1) + ' MB');
     $('#usage').textContent = `${u.rawSessions} recent meetings (${kb(u.sessionsBytes)}), ${u.archivedMeetings} older meetings packed in ${u.archivePacks} month/year files (${kb(u.archiveBytes)}), names ${kb(u.entityBytes)}, documents ${kb(u.knowledgeBytes)}. Nothing is ever deleted: after 30 days a meeting moves into a compressed monthly pack, after a year into a yearly pack. Every word stays searchable.`; } catch {}
 }
+async function refreshCal() {
+  try {
+    const c = await mb.call('calendar:status'); $('#calOff').classList.toggle('hidden', !c.connected && !c.count);
+    $('#calBox').innerHTML = c.count ? `<b>${c.count} events</b> from ${c.source === 'feed' ? 'your calendar feed' : 'a file'}${c.syncedAt ? ', updated ' + esc(new Date(c.syncedAt).toLocaleString()) : ''}.${c.next.length ? '<ul style="margin:6px 0 0;padding-left:18px">' + c.next.map((e) => `<li>${esc(new Date(e.start).toLocaleString([], { weekday: 'short', hour: 'numeric', minute: '2-digit' }))} · ${esc(e.title)}${e.people ? ' · ' + e.people + ' people' : ''}</li>`).join('') + '</ul>' : ''}` : 'No calendar connected.';
+  } catch (e) { $('#calBox').textContent = e.message; }
+}
+const calDone = (r) => { status(`Calendar connected: ${r.count} events${r.briefs ? `, ${r.briefs} brief${r.briefs > 1 ? 's' : ''} prepared in Prepare` : ''}.`); refreshCal(); refreshBriefs && refreshBriefs(); };
+$('#calGo').onclick = async () => { const url = $('#calUrl').value.trim(); if (!url) return status('Paste the private iCal address first.', true); status('Connecting…', false, true); try { calDone(await mb.call('calendar:connect', { url })); $('#calUrl').value = ''; } catch (e) { status(e.message, true); } };
+$('#calFile').onclick = async () => { try { const r = await mb.call('calendar:importFile'); if (r) calDone(r); } catch (e) { status(e.message, true); } };
+$('#calOff').onclick = async () => { await mb.call('calendar:disconnect'); status('Calendar disconnected.'); refreshCal(); };
 async function refreshTrust() {
+  refreshCal();
   try {
     const t = await mb.call('trust:info'); const L = (k) => (t.locked.includes(k) ? ' <b>(set by your company)</b>' : '');
     const prov = { cli: 'your own Claude sign-in', anthropic: 'your Anthropic key', openai: t.baseUrl ? 'your OpenAI-compatible endpoint (' + esc(t.baseUrl) + ')' : 'an OpenAI-compatible endpoint', codex: 'your ChatGPT sign-in' }[t.provider] || t.provider;
@@ -523,7 +563,14 @@ async function refreshHistory() { histCache = await mb.call('session:list'); dra
 const dueLbl = (i) => (i.due ? (i.overdue ? 'overdue since ' : 'due ') + fmtDay(i.due + 'T12:00:00') : 'no date');
 const itemRow = (i) => `<label class="oi${i.overdue ? ' od' : ''}"><input type="checkbox" data-done="${esc(i.id)}"><span><b>${esc(i.who)}</b>: ${esc(i.what)}<small>${esc(dueLbl(i))}${i.slipping ? ' · came up ' + i.mentions + ' times' : ''} · <a href="#" data-mopen="${esc(i.sid)}">${esc(i.title)}</a></small></span></label>`;
 let wkDays = 7;
+let dgCache = null;
+async function drawDigest() {
+  const d = await mb.call('digest:get'); dgCache = d; $('#dgHead').innerHTML = `<b>${esc(d.headline)}</b>`; $('#dgBody').innerHTML = d.html; $('#dgNew').classList.toggle('hidden', !d.isNew); $('#dgMail').classList.toggle('hidden', !!(S && S.emailDisabled));
+}
+$('#dgCopy').onclick = async () => { if (!dgCache) return; await navigator.clipboard.writeText(dgCache.text); status('Digest copied.'); };
+$('#dgMail').onclick = async () => { if (!dgCache) return; await mb.call('open:url', { url: dgCache.mailto }); mb.call('digest:seen').catch(() => {}); $('#dgNew').classList.add('hidden'); };
 async function drawExec() {
+  drawDigest().catch(() => {});
   const [open, people, wk] = await Promise.all([mb.call('exec:open'), mb.call('exec:people'), mb.call('exec:weekly', { days: wkDays })]);
   $('#openBody').innerHTML = open.length ? open.slice(0, 40).map(itemRow).join('') : '<p class="hint">Nothing open. Promises from your meetings show up here after each meeting ends.</p>';
   $('#peopleBody').innerHTML = people.length ? people.slice(0, 40).map((p) => `<button class="dchip" data-person="${esc(p.name)}">${esc(p.name)} <small>${p.meetings.length}</small></button>`).join('') : '<p class="hint">People appear here once your meeting notes name them.</p>';

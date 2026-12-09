@@ -12,7 +12,7 @@ function readJson(n, d) { try { return JSON.parse(fs.readFileSync(f(n), 'utf8'))
 function writeJson(n, v) { fs.writeFileSync(f(n) + '.tmp', JSON.stringify(v, null, 1)); fs.renameSync(f(n) + '.tmp', f(n)); }
 
 const DEFAULTS = {
-  keepTranscripts: true, encryptArchive: false, retentionDays: 0,
+  lastDigest: '', keepTranscripts: true, encryptArchive: false, retentionDays: 0,
   autoUpdate: true,
   denoise: true,
   whisperAuto: '',
@@ -103,6 +103,13 @@ function usage() {
 const getVoices = () => readJson('voices.json', []);
 function saveVoice(v) { const all = getVoices(); const i = all.findIndex((x) => x.name.toLowerCase() === v.name.toLowerCase()); if (i >= 0) { const o = all[i], n = Math.min(40, o.n + 1), w = 1 / n; const c = v.centroid.map((x, k) => o.centroid[k] * (1 - w) + x * w); const m = Math.sqrt(c.reduce((a, b) => a + b * b, 0)) || 1; all[i] = { name: o.name, centroid: c.map((x) => x / m), n }; } else all.push({ name: v.name, centroid: v.centroid, n: 1 }); writeJson('voices.json', all); return all.length; }
 function deleteVoice(name) { writeJson('voices.json', getVoices().filter((x) => x.name.toLowerCase() !== String(name).toLowerCase())); }
+const getCalendar = () => readJson('calendar.json', { events: [], syncedAt: null, source: '' });
+const setCalendar = (c) => writeJson('calendar.json', c);
+const clearCalendar = () => { try { fs.unlinkSync(f('calendar.json')); } catch {} };
 const getLedger = () => readJson('ledger.json', { done: {} });
 function setItemDone(id, done) { const l = getLedger(); l.done = l.done || {}; if (done) l.done[id] = { at: new Date().toISOString() }; else delete l.done[id]; writeJson('ledger.json', l); return l; }
-module.exports = { getLedger, setItemDone, configureCrypt, entityBook, saveBook, archiveSessions, getVoices, saveVoice, deleteVoice, getBriefs, getBrief, saveBrief, deleteBrief, getProfile, setProfile, addFact, getDigests, putDigest, removeDigest, usage, init, getSettings, setSettings, getDocs, addDoc, removeDoc, saveSession, listSessions, getSession, deleteSession, allSessions };
+// The 60-second read cache lives beside the sessions, never inside them, so reading an old meeting cannot rewrite it (or undo its encryption) and cannot race the autosave.
+function s60File() { return f('s60cache.json'); }
+function getS60(id) { try { return JSON.parse(fs.readFileSync(s60File(), 'utf8'))[id] || null; } catch { return null; } }
+function setS60(id, v) { let m = {}; try { m = JSON.parse(fs.readFileSync(s60File(), 'utf8')); } catch {} m[id] = v; const ks = Object.keys(m); if (ks.length > 400) for (const k of ks.slice(0, ks.length - 400)) delete m[k]; const t = s60File() + '.tmp'; fs.writeFileSync(t, JSON.stringify(m)); fs.renameSync(t, s60File()); }
+module.exports = { getS60, setS60, getCalendar, setCalendar, clearCalendar, getLedger, setItemDone, configureCrypt, entityBook, saveBook, archiveSessions, getVoices, saveVoice, deleteVoice, getBriefs, getBrief, saveBrief, deleteBrief, getProfile, setProfile, addFact, getDigests, putDigest, removeDigest, usage, init, getSettings, setSettings, getDocs, addDoc, removeDoc, saveSession, listSessions, getSession, deleteSession, allSessions };

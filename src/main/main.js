@@ -94,7 +94,11 @@ function applyCrypt() {
   } catch {}
 }
 
+// Keep the calendar fresh and prepare a brief for meetings in the next two days. Quiet: failures are ignored and retried next hour.
+function calendarTick() { const CS = require('./calendarSync'); if (store.getSettings().allowWeb === false) { try { CS.prepareBriefs(); } catch {} return; } CS.refresh().then(() => CS.prepareBriefs()).catch(() => { try { CS.prepareBriefs(); } catch {} }); }
+
 app.whenReady().then(() => {
+  setTimeout(calendarTick, 20000); setInterval(calendarTick, 3600000);
   try { setTimeout(() => bridgeStart(), 500); } catch {}
   store.init(location.resolve(app.getPath('userData')));
   secrets.init(app.getPath('userData'), require('electron').safeStorage);
@@ -217,7 +221,8 @@ h('update:check', () => updater.check());
 h('app:info', () => ({ version: app.getVersion(), platform: process.platform, arch: process.arch, data: app.getPath('userData') }));
 h('update:install', () => { updater.install({ app, shell }); return updater.getState(); });
 h('update:manual', () => updater.openManual(shell));
-h('open:url', ({ url }) => { if (!/^https:\/\/(meeting-brain\.pages\.dev|github\.com\/gokuldhamodaran6\/meeting-brain)(\/|$|#|\?)/.test(String(url))) throw new Error('Blocked link'); shell.openExternal(url); return true; });
+function safeMailto(u) { if (!/^mailto:[A-Za-z0-9%@.,_+\-=&?!*'()~:;\/]{0,1900}$/i.test(u)) return false; const q = u.indexOf('?'); if (q < 0) return true; return u.slice(q + 1).split('&').every((kv) => /^(?:subject|body|to|cc)=/i.test(kv) || kv === ''); }
+h('open:url', ({ url }) => { if (safeMailto(String(url))) { if (store.getSettings().emailDisabled) throw new Error('Email drafts are turned off by your organisation.'); shell.openExternal(String(url)); return true; } /* opens a draft in the mail app; nothing is sent */ if (!/^https:\/\/(meeting-brain\.pages\.dev|github\.com\/gokuldhamodaran6\/meeting-brain)(\/|$|#|\?)/.test(String(url))) throw new Error('Blocked link'); shell.openExternal(url); return true; });
 h('settings:get', () => store.getSettings());
 h('settings:set', (p) => { if ('whisper' in p) p = { ...p, whisperAuto: '' }; /* a new choice is timed again */ const s = store.setSettings(p); if ('encryptArchive' in p) applyCrypt(); if ('pinOnTop' in p || 'opacity' in p) applyPin(s); return s; });
 
@@ -257,7 +262,7 @@ h('brain:analyze', ({ text, ctx }) => brain.analyze(text, ctx));
 h('script:open', async () => { const r = await dialog.showOpenDialog(win, { properties: ['openFile'], filters: [{ name: 'Script', extensions: ['txt', 'md', 'docx', 'pdf'] }] }); if (r.canceled) return null; return await ingest.readFile(r.filePaths[0]); });
 h('brief:list', () => store.getBriefs().map((b) => ({ id: b.id, when: b.when || '', files: (b.files || []).length, ready: !!b.generated, title: b.name || (b.generated && b.generated.title) || (b.description || 'New meeting').slice(0, 60), updatedAt: b.updatedAt })));
 h('brief:get', ({ id }) => store.getBrief(id));
-h('brief:save', ({ brief }) => { const b = { id: brief.id || 'b' + Date.now().toString(36), createdAt: brief.createdAt || new Date().toISOString(), name: String(brief.name || '').slice(0, 80), when: brief.when || '', description: String(brief.description || '').slice(0, 6000), files: brief.files || [], updates: brief.updates || [], generated: brief.generated || null, generatedAt: brief.generatedAt || null }; return store.saveBrief(b); });
+h('brief:save', ({ brief }) => { const b = { id: brief.id || 'b' + Date.now().toString(36), createdAt: brief.createdAt || new Date().toISOString(), name: String(brief.name || '').slice(0, 80), when: brief.when || '', description: String(brief.description || '').slice(0, 6000), calendarUid: brief.calendarUid || '', files: brief.files || [], updates: brief.updates || [], generated: brief.generated || null, generatedAt: brief.generatedAt || null }; return store.saveBrief(b); });
 h('brief:addFiles', async ({ id }) => {
   const b = store.getBrief(id); if (!b) throw new Error('Save the meeting description first.');
   const r = await dialog.showOpenDialog(win, { properties: ['openFile', 'multiSelections'], filters: [{ name: 'Documents and data', extensions: ['pdf', 'docx', 'xlsx', 'xls', 'csv', 'txt', 'md', 'html'] }] });
@@ -278,7 +283,12 @@ h('email:followup', ({ sessionId, extra }) => { if (store.getSettings().emailDis
 h('brain:answer', ({ question, lines, reqId, sessionId, refine, previous }) => brain.answer({ question, lines, sessionId, refine, previous, onDelta: (_d, full) => push('brain:delta', { reqId, text: full }) }));
 h('brain:define', (a) => brain.define(a));
 h('brain:defineLocal', (a) => brain.defineLocal(a));
-h('brain:notes', ({ lines }) => brain.notes(lines));
+h('brain:s60', ({ id, ai }) => brain.s60(id, { ai: !!ai }));
+const LI = require('./liveIntel');
+h('brain:notes', async ({ lines, sessionId }) => { let n; try { n = await brain.notes(lines); } catch (e) { if (!sessionId) throw e; const c = LI.toNotes(sessionId); if (!(c.actionItems.length || c.decisions.length || (c.openQuestions || []).length)) throw e; n = { title: 'Meeting notes', summary: '', actionItems: [], decisions: [], openQuestions: [], offline: true }; }
+  return sessionId ? LI.mergeNotes(n, LI.toNotes(sessionId)) : n; });
+h('live:feed', ({ sessionId, briefId, line, who }) => LI.feed({ sessionId: String(sessionId || 'live'), briefId, line, who }));
+h('live:act', ({ sessionId, op, id, patch }) => { if (!['confirm', 'dismiss', 'edit'].includes(op)) throw new Error('Unknown action'); LI.act(String(sessionId || 'live'), op, id, patch); return LI.list(String(sessionId || 'live')); });
 h('brain:practice', ({ mode, role, question, answerText, history, reqId }) => brain.practice({ mode, role, question, answerText, history, onDelta: (_d, full) => push('brain:delta', { reqId, text: full }) }));
 
 h('kb:list', () => store.getDocs().map((d) => ({ id: d.id, name: d.name, kind: d.kind, chars: d.text.length, addedAt: d.addedAt })));
@@ -299,6 +309,19 @@ h('exec:done', ({ id, done }) => { store.setItemDone(String(id), !!done); return
 h('exec:people', () => X.people(store.allSessions()).slice(0, 80));
 h('exec:person', ({ name }) => X.person(String(name || ''), store.allSessions(), X.collect(store.allSessions()), store.getLedger()));
 h('exec:weekly', ({ days }) => { const ss = store.allSessions(); return X.weekly(ss, X.collect(ss), store.getLedger(), Date.now(), Math.min(60, Math.max(1, +days || 7))); });
+h('digest:get', () => {
+  const D = require('./digest'), ss = store.allSessions(), items = X.collect(ss), st = store.getSettings(), now = Date.now();
+  let events = []; try { events = require('./calendarSync').upcomingNow(now, 24); } catch {}
+  const d = D.build({ sessions: ss, items, state: store.getLedger(), events, now });
+  return { headline: d.headline, counts: d.counts, text: D.toText(d), html: D.toHtml(d), mailto: D.toMailto(d, {}), isNew: D.shouldShow(st.lastDigest, now) };
+});
+h('digest:seen', () => { store.setSettings({ lastDigest: new Date().toISOString() }); return true; });
+const CS = require('./calendarSync');
+h('calendar:status', () => CS.status());
+h('calendar:connect', async ({ url }) => { if (store.getSettings().allowWeb === false) throw new Error('Web access is turned off, so a calendar address cannot be fetched. Import an .ics file instead.'); const n = await CS.connect(String(url || '').trim()); const made = CS.prepareBriefs(); return { count: n, briefs: made.length }; });
+h('calendar:importFile', async () => { const r = await dialog.showOpenDialog(win, { properties: ['openFile'], filters: [{ name: 'Calendar', extensions: ['ics'] }] }); if (r.canceled) return null; const n = CS.importText(fs.readFileSync(r.filePaths[0], 'utf8')); const made = CS.prepareBriefs(); return { count: n, briefs: made.length }; });
+h('calendar:disconnect', () => { CS.disconnect(); return true; });
+h('calendar:prepare', () => ({ briefs: CS.prepareBriefs().length }));
 h('memory:usage', () => store.usage());
 h('trust:info', () => {
   const pol = require('./policy'), P = pol.get(), st = store.getSettings(), pv = providers.get(), au = require('./audit');

@@ -61,6 +61,7 @@
     <div class="conv">
       <div class="convbar"><span class="hint" id="convInfo"></span><span class="grow"></span><button class="btn sm" id="copyTx">Copy transcript</button></div>
       <div id="lastBar" class="lastbar hidden"></div>
+      <div id="liveIntel" class="liveintel hidden"></div>
       <div id="capline"></div>
       <div id="transcript"><div class="empty"><div class="orb"></div><h2>Your second brain for meetings</h2><p>Press <b>Start</b>. Everyone's voice is transcribed live with who is speaking, translated, and when someone asks you something your reply appears on the right, in your voice and from your own experience.</p><p style="font-size:12px;margin-top:14px">Use headphones so your microphone does not pick up the other side.</p></div></div>
       <div id="ghosts" style="padding:0 22px 6px"></div>
@@ -74,6 +75,7 @@
   </section>
 
   <section id="v-memory" class="page hidden"><div class="wrap">
+    <div class="card" id="digestCard"><div class="row" style="justify-content:space-between"><h3>Today <span class="dk hidden" id="dgNew">new</span></h3><span class="row"><button class="btn sm" id="dgMail">Open as email draft</button><button class="btn sm" id="dgCopy">Copy</button></span></div><p id="dgHead" style="margin:6px 0"><b></b></p><div id="dgBody"></div></div>
     <div class="card"><div class="row" style="justify-content:space-between"><h3>This week</h3><span class="row"><button class="btn sm" id="wk7">7 days</button><button class="btn sm" id="wk30">30 days</button></span></div><div id="weekBody" class="hint">Loading…</div></div>
     <div class="card"><h3>Open commitments</h3><p class="sub">Every promise made in any meeting, yours and theirs, with the due date it was said with. Tick one when it is done.</p><div id="openBody"></div></div>
     <div class="card"><h3>People</h3><p class="sub">Who you meet, when you last met, and what is open between you.</p><div id="peopleBody" class="dchips"></div><div id="personBody" style="margin-top:12px"></div></div>
@@ -94,6 +96,7 @@
       <div id="pasteBox" class="hidden" style="margin-top:10px"><input id="pasteName" placeholder="Name, e.g. LinkedIn About + Experience"><textarea id="pasteText" rows="6" placeholder="Paste text here" style="margin-top:8px"></textarea><button class="btn" id="pasteSave" style="margin-top:8px">Save</button></div>
       <div id="docs" style="margin-top:8px"></div></div>
     <div class="card"><h3>My voice</h3><p class="sub">Paste a few emails or messages you wrote. Replies copy your rhythm and word choice.</p><textarea id="myVoice" rows="4"></textarea></div>
+    <div class="card"><h3>Calendar</h3><p class="sub">For each meeting in the next two days that has other people, I create a brief with who is coming. Press Build on it to add what is still open with them. Paste your calendar's private iCal address (Google: Settings, your calendar, "Secret address in iCal format"; Outlook: publish calendar, ICS link), or import an .ics file. The address is a secret, so it is kept in your computer's keychain.</p><div id="calBox" class="hint"></div><div class="row" style="margin-top:10px;flex-wrap:nowrap"><input id="calUrl" placeholder="https://calendar.google.com/calendar/ical/.../basic.ics" style="flex:1"><button class="btn" id="calGo">Connect</button></div><div class="row" style="margin-top:8px"><button class="btn" id="calFile">Import .ics file</button><button class="btn hidden" id="calOff">Disconnect</button></div></div>
     <div class="card"><h3>Privacy and company controls</h3><div id="trustBox" class="hint">Loading…</div><label class="row" style="gap:8px;align-items:flex-start;margin-top:10px"><input type="checkbox" id="encArc" style="margin-top:3px"><span>Encrypt my long-term archive <small class="muted" style="display:block">Older meetings and the names index are sealed with AES-256, with the key in your computer's keychain. If you lose the keychain (new computer, reset), encrypted meetings cannot be opened, so keep a backup of the keychain.</small></span></label><div class="row" style="margin-top:10px"><button class="btn" id="auditBtn">Export AI request log</button></div></div>
     <div class="card"><h3>Long-term memory</h3><p class="hint" id="usage"></p><div class="row" style="margin-top:10px"><button class="btn" id="compactBtn">Shrink old meetings now</button></div></div>
   </div></section>

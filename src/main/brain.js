@@ -239,6 +239,20 @@ async function notes(lines) {
   return claude.extractJson(raw) || { title: 'Meeting', summary: raw.slice(0, 600), keyPoints: [], decisions: [], actionItems: [], openQuestions: [], newWords: [] };
 }
 
+// The 60-second read of a saved meeting. Instant from the notes; the AI version replaces it and is kept with the meeting.
+const S60 = require('./summary60');
+async function s60(id, { ai = false } = {}) {
+  const sess = store.getSession(id); if (!sess) throw new Error('Meeting not found.');
+  const pack = (summary, source) => ({ source, text: S60.toText(summary), html: S60.toHtml(summary), words: S60.wordCount(summary) });
+  const key = require('crypto').createHash('sha1').update(JSON.stringify([sess.notes && sess.notes.summary, sess.notes && sess.notes.decisions, sess.notes && sess.notes.actionItems, sess.lines && sess.lines.length])).digest('hex').slice(0, 12);
+  const hit = store.getS60(id); if (hit && hit.key === key && hit.summary) return pack(hit.summary, hit.source);
+  if (!ai) return pack(S60.fromNotes(sess), 'notes');
+  const st = store.getSettings();
+  const r = await S60.ensure({ ...sess, target: st.target }, (prompt, system) => claude.run(prompt, { model: st.fastModel, system, tools: [], timeoutMs: 40000, purpose: 'summary60' }));
+  if (r.source === 'ai') store.setS60(id, { key, summary: r.summary, source: 'ai', at: new Date().toISOString() });
+  return pack(r.summary, r.source);
+}
+
 async function summarize(prompt) {
   const s = store.getSettings();
   return (await claude.run(prompt, { model: s.smartModel, system: 'You compress meeting memory without losing facts that matter later. Plain text, no markdown.', timeoutMs: 90000 })).trim();
@@ -255,4 +269,4 @@ async function practice({ mode, role, question, answerText, history, onDelta }) 
     { model: s.smartModel, system: P.practiceSystem(), onDelta })).trim();
 }
 
-module.exports = { ask, find, prepareBrief, briefDeclaresInterview, parseReply, buildProfile, summarize, analyze, answer, define, defineLocal, crossLine, notes, practice, getIndex };
+module.exports = { ask, find, prepareBrief, briefDeclaresInterview, parseReply, buildProfile, summarize, analyze, answer, define, defineLocal, crossLine, s60, notes, practice, getIndex };
