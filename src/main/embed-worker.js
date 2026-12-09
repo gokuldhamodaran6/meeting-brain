@@ -1,6 +1,6 @@
 // Voice embeddings (who is speaking) in their own thread, so they run IN PARALLEL with speech-to-text
 // instead of making every phrase wait for both.
-const { parentPort, workerData } = require('worker_threads');
+const { parentPort, workerData } = require('./child-shim');
 let emb = null, embLoading = null;
 async function loadEmbedder() {
   if (emb) return emb;

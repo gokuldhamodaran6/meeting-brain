@@ -1,7 +1,6 @@
 const { app, BrowserWindow, ipcMain, dialog, session, desktopCapturer, shell, Menu, globalShortcut, screen, nativeTheme } = require('electron');
 const path = require('path');
 const fs = require('fs');
-const { Worker } = require('worker_threads');
 const store = require('./store');
 const brain = require('./brain');
 const claude = require('./claude');
@@ -56,29 +55,34 @@ function createWindow() {
 }
 
 const { Perf } = require('./perf'); const perf = new Perf(); { let last = Date.now(); setInterval(() => { const n = Date.now(); perf.recLag(Math.max(0, n - last - 250)); last = n; }, 250).unref(); }
+// Nothing in the app may close it: log and carry on. (A crash inside an AI engine happens in its own process and is handled there.)
+process.on('uncaughtException', (e) => { try { fs.appendFileSync(path.join(app.getPath('userData'), 'crash.log'), `${new Date().toISOString()} | main | uncaught: ${String(e && e.stack || e).slice(0, 600)}\n`); } catch { /* ignore */ } });
+process.on('unhandledRejection', (e) => { try { fs.appendFileSync(path.join(app.getPath('userData'), 'crash.log'), `${new Date().toISOString()} | main | rejection: ${String(e && e.stack || e).slice(0, 600)}\n`); } catch { /* ignore */ } });
+app.on('child-process-gone', (_e, d) => { try { fs.appendFileSync(path.join(app.getPath('userData'), 'crash.log'), `${new Date().toISOString()} | ${d.serviceName || d.name || d.type} | gone: ${d.reason} code ${d.exitCode}\n`); } catch { /* ignore */ } });
+const { Proc } = require('./proc'); const { utilityProcess } = require('electron');
+const procOpts = () => ({ env: { MB_CACHE: path.join(app.getPath('userData'), 'models') }, logDir: app.getPath('userData'), fork: (f, a, o) => utilityProcess.fork(f, a, o) });
 let embw = null; const embPending = new Map(); let embSeq = 1;
 function startEmbed() {
-  if (embw) return;
-  embw = new Worker(path.join(__dirname, 'embed-worker.js'), { workerData: { cacheDir: path.join(app.getPath('userData'), 'models') } });
-  embw.on('message', (r) => { const p = embPending.get(r.id); if (p) { embPending.delete(r.id); p(r.embedding || null); } });
-  const down = () => { embw = null; for (const p of embPending.values()) p(null); embPending.clear(); };
-  embw.on('error', down); embw.on('exit', down);
+  if (embw) return embw;
+  embw = new Proc({ ...procOpts(), name: 'voice-engine', file: path.join(__dirname, 'embed-worker.js'),
+    onMessage: (r) => { const p = embPending.get(r.id); if (p) { embPending.delete(r.id); p(r.embedding || null); } },
+    onDown: ({ off }) => { for (const p of embPending.values()) p(null); embPending.clear(); if (off) push('stt:event', { type: 'status', text: 'The voice engine stopped repeatedly, so speaker names are paused. Transcription keeps working.' }); } });
+  return embw;
 }
-const embedAudio = (audio) => new Promise((resolve) => { startEmbed(); const id = embSeq++, t0 = Date.now(); embPending.set(id, (v) => { perf.rec('embed', Date.now() - t0); resolve(v); }); embw.postMessage({ type: 'embed', id, audio }); setTimeout(() => { if (embPending.has(id)) { embPending.delete(id); resolve(null); } }, 20000); });
+const embedAudio = (audio) => new Promise((resolve) => { const w = startEmbed(); if (w.off) return resolve(null); const id = embSeq++, t0 = Date.now(); embPending.set(id, (v) => { perf.rec('embed', Date.now() - t0); resolve(v); }); if (!w.post({ type: 'embed', id, audio })) { embPending.delete(id); return resolve(null); } setTimeout(() => { if (embPending.has(id)) { embPending.delete(id); resolve(null); } }, 20000); });
 function startStt() {
-  if (stt) return;
-  stt = new Worker(path.join(__dirname, 'stt-worker.js'), { workerData: { cacheDir: path.join(app.getPath('userData'), 'models') } });
-  stt.on('message', (m) => {
-    if (m.type === 'result') { const p = pending.get(m.id); if (p) { pending.delete(m.id); p.resolve(m); } }
-    else if (m.type === 'bench') {
-      perf.bench = m.ms; perf.model = m.model; perf.partialsOk = m.ms <= 900; // fast enough to also transcribe while people are still talking
-      const lighter = require('./speed').SpeedGovernor.calibrate(m.model, m.ms);
-      if (lighter) { store.setSettings({ whisperAuto: lighter }); push('stt:event', { type: 'status', text: `Tuned for real time: this computer needs the ${lighter} speech model (${m.model} took ${(m.ms / 1000).toFixed(1)} s for 2 s of audio).` }); stt.postMessage({ type: 'load', model: lighter }); }
-    }
-    else if (win && !win.isDestroyed()) win.webContents.send('stt:event', m);
-  });
-  stt.on('error', (e) => { if (win) win.webContents.send('stt:event', { type: 'error', error: String(e.message) }); });
-  stt.on('exit', () => { stt = null; for (const p of pending.values()) p.resolve({ text: '', error: 'worker stopped' }); pending.clear(); });
+  if (stt) return stt;
+  stt = new Proc({ ...procOpts(), name: 'speech-engine', file: path.join(__dirname, 'stt-worker.js'),
+    onMessage: (m) => {
+      if (m.type === 'result') { const p = pending.get(m.id); if (p) { pending.delete(m.id); p.resolve(m); } }
+      else if (m.type === 'bench') {
+        perf.bench = m.ms; perf.model = m.model; perf.partialsOk = m.ms <= 900; // fast enough to also transcribe while people are still talking
+        const lighter = require('./speed').SpeedGovernor.calibrate(m.model, m.ms);
+        if (lighter) { store.setSettings({ whisperAuto: lighter }); push('stt:event', { type: 'status', text: `Tuned for real time: this computer needs the ${lighter} speech model (${m.model} took ${(m.ms / 1000).toFixed(1)} s for 2 s of audio).` }); stt.post({ type: 'load', model: lighter }); }
+      } else push('stt:event', m);
+    },
+    onDown: ({ off }) => { for (const p of pending.values()) p.resolve({ text: '', error: 'The speech engine restarted. Speak again.' }); pending.clear(); push('stt:event', { type: 'status', text: off ? 'The speech engine stopped repeatedly. Close and reopen Meeting Brain; if it happens again, press Account then Copy speed report and send it to me.' : 'The speech engine restarted by itself. Keep talking.' }); } });
+  return stt;
 }
 
 app.whenReady().then(() => {
@@ -207,8 +211,8 @@ h('open:url', ({ url }) => { if (!/^https:\/\/(meeting-brain\.pages\.dev|github\
 h('settings:get', () => store.getSettings());
 h('settings:set', (p) => { if ('whisper' in p) p = { ...p, whisperAuto: '' }; /* a new choice is timed again */ const s = store.setSettings(p); if ('pinOnTop' in p || 'opacity' in p) applyPin(s); return s; });
 
-h('stt:load', ({ model }) => { startStt(); stt.postMessage({ type: 'load', model: require('./speed').SpeedGovernor.pick(model, store.getSettings().whisperAuto) }); return true; });
-h('perf:report', ({ ui } = {}) => perf.report({ platform: process.platform, arch: process.arch, cores: require('os').cpus().length, mem: Math.round(require('os').totalmem() / 1073741824), version: app.getVersion() }, ui || {}));
+h('stt:load', ({ model }) => { startStt(); stt.post({ type: 'load', model: require('./speed').SpeedGovernor.pick(model, store.getSettings().whisperAuto) }); return true; });
+h('perf:report', ({ ui } = {}) => perf.report({ platform: process.platform, arch: process.arch, cores: require('os').cpus().length, mem: Math.round(require('os').totalmem() / 1073741824), version: app.getVersion(), crashes: (() => { try { return fs.readFileSync(path.join(app.getPath('userData'), 'crash.log'), 'utf8').trim().split('\n').slice(-6).join('\n'); } catch { return ''; } })() }, ui || {}));
 h('speaker:expected', ({ n }) => { book.setExpected(n || 0); return true; });
 h('speaker:reset', () => { book.reset(store.getVoices()); return book.names(); });
 h('speaker:name', ({ idx, name }) => { const v = book.setName(idx, name); if (v) store.saveVoice(v); return book.names(); });
@@ -220,11 +224,11 @@ h('stt:transcribe', async ({ audio, model, language, embed, instant, snrDb, part
   if (partial) { // live words while someone is still speaking: only when the engine is idle and fast enough, never queued, never touches speakers
     if (!perf.partialsOk || pending.size > 0 || embPending.size > 1) { perf.drops.partial++; return { skipped: true, text: '' }; }
     const pid = sttSeq++, p0 = Date.now(), pm = SpeedGovernor.pick(model || store.getSettings().whisper, store.getSettings().whisperAuto);
-    const r = await new Promise((resolve) => { pending.set(pid, { resolve }); stt.postMessage({ type: 'transcribe', id: pid, audio, model: pm, language, embed: false, instant: false }); setTimeout(() => { if (pending.has(pid)) { pending.delete(pid); resolve({ text: '' }); } }, 8000); });
+    const r = await new Promise((resolve) => { pending.set(pid, { resolve }); if (!stt.post({ type: 'transcribe', id: pid, audio, model: pm, language, embed: false, instant: false })) { pending.delete(pid); return resolve({ text: '' }); } setTimeout(() => { if (pending.has(pid)) { pending.delete(pid); resolve({ text: '' }); } }, 8000); });
     perf.rec('partial', Date.now() - p0); return { text: r.text || '', partial: true };
   }
   const st = store.getSettings(), useModel = SpeedGovernor.pick(model || st.whisper, st.whisperAuto), id = sttSeq++, t0 = Date.now(), backlog = pending.size;
-  const stt1 = new Promise((resolve) => { pending.set(id, { resolve }); stt.postMessage({ type: 'transcribe', id, audio, model: useModel, language, embed: false, instant: !!instant }); setTimeout(() => { if (pending.has(id)) { pending.delete(id); resolve({ text: '', error: 'timeout' }); } }, 60000); });
+  const stt1 = new Promise((resolve) => { pending.set(id, { resolve }); if (!stt.post({ type: 'transcribe', id, audio, model: useModel, language, embed: false, instant: !!instant })) { pending.delete(id); return resolve({ text: '', error: 'The speech engine is not running. Close and reopen Meeting Brain.' }); } setTimeout(() => { if (pending.has(id)) { pending.delete(id); resolve({ text: '', error: 'timeout' }); } }, 60000); });
   // voice analysis runs beside the transcription, but never queues up behind itself: if it is still busy, this phrase keeps the previous speaker
   const wantVoice = !!embed && audio.length >= 16000 * 1.3 && embPending.size === 0 && backlog < 2;
   if (embed && !wantVoice && audio.length >= 16000 * 1.3) perf.drops.embed++;

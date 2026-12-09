@@ -15,6 +15,7 @@ class Perf {
       `Voice analysis: ${f(Perf.stat(this.s.embed))}`, `Who-is-speaking decision: ${f(Perf.stat(this.s.assign), 'ms', 1)}`, `Live partial text: ${f(Perf.stat(this.s.partial))}; skipped while busy: ${this.drops.partial}; voice analysis skipped while busy: ${this.drops.embed}`,
       `App engine delay (should stay near 0): ${f(Perf.stat(this.lag), 'ms', 1)}`,
     ];
+    if (env.crashes) lines.push(`Engine crashes (last lines of crash.log):\n${env.crashes}`); else lines.push('Engine crashes: none');
     if (ui.lag) lines.push(`Window delay: ${f(ui.lag, 'ms', 1)}`); if (ui.render) lines.push(`Redrawing the transcript: ${f(ui.render, 'ms', 1)}`);
     return lines.join('\n');
   }

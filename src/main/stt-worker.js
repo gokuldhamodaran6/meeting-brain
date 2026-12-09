@@ -1,5 +1,5 @@
 // Local speech-to-text (Whisper via onnxruntime-node) in a worker thread. Multilingual, auto language detect.
-const { parentPort, workerData } = require('worker_threads');
+const { parentPort, workerData } = require('./child-shim');
 let pipe = null, loading = null, loadedName = null;
 
 const MODELS = { tiny: 'onnx-community/whisper-tiny', base: 'onnx-community/whisper-base', small: 'onnx-community/whisper-small' };
