@@ -11,7 +11,7 @@ const dot = (a, b) => { let s = 0; for (let i = 0; i < a.length; i++) s += a[i] 
 const cos = (a, b) => dot(norm(a), norm(b));
 
 class SpeakerBook {
-  constructor({ threshold = 0.15, rawThreshold = 0.82, centerFrom = 8, pinMatch = 0.8, minCluster = 3, max = 40, expected = 0, minSeconds = 1.3, minSnr = 1.5, cap = 450 } = {}) { Object.assign(this, { threshold, rawThreshold, centerFrom, pinMatch, minCluster, max, expected, minSeconds, minSnr, cap }); this.reset(); }
+  constructor({ threshold = 0.15, rawThreshold = 0.82, centerFrom = 8, pinMatch = 0.8, minCluster = 2, max = 40, expected = 0, minSeconds = 1.3, minSnr = 1.5, cap = 450 } = {}) { Object.assign(this, { threshold, rawThreshold, centerFrom, pinMatch, minCluster, max, expected, minSeconds, minSnr, cap }); this.reset(); }
   /** Start a meeting with voices already named in earlier meetings. voices: [{name, centroid:number[], n}] */
   reset(voices = []) {
     this.pins = (voices || []).filter((v) => v && v.name && v.centroid && v.centroid.length).map((v) => ({ name: v.name, centroid: norm(v.centroid), n: Math.max(3, v.n || 3), label: null }));

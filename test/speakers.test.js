@@ -36,3 +36,13 @@ test('a head-count from the user is respected and a noisy clip does not make a p
   const w = world({ seed: 3, speakers: 6, dim: 96 }), m = w.meeting(120), b = new SpeakerBook({ expected: 6 }); m.forEach((c) => b.assign(c.emb, c.sec)); assert.ok(b.count <= 6);
   const n = b.count; b.assign(w.clip(1, 0.2), 4, -3); assert.equal(b.count, n);
 });
+test('people who speak only a few times in a big meeting are still found', () => {
+  const { rng } = require('./support/sim-voices'); let found = 0, total = 0;
+  for (let seed = 1; seed <= 10; seed++) {
+    const sp = 12, w = world({ seed, speakers: sp, common: 0.82, personal: 0.42, noise: 0.5 }), r = rng(seed * 99), wt = Array.from({ length: sp }, (_, i) => 1 / (i + 1) ** 1.3), tot = wt.reduce((a, b) => a + b, 0), truth = [], b = new SpeakerBook(); let cur = 0;
+    for (let i = 0; i < 160; i++) { if (r() > 0.4) { let x = r() * tot; cur = 0; while (x > wt[cur]) { x -= wt[cur]; cur++; } } const sec = 1.5 + r() * 5; truth.push(cur); b.assign(w.clip(cur, sec < 2.5 ? 0.7 : 1), sec); }
+    const cnt = {}; truth.forEach((t) => { cnt[t] = (cnt[t] || 0) + 1; });
+    for (const t of Object.keys(cnt)) { if (cnt[t] > 4 || cnt[t] < 2) continue; total++; const mine = truth.map((x, i) => (x === +t ? b.labels[i] : null)).filter((x) => x != null); const l = mine.sort((a, c) => mine.filter((v) => v === a).length - mine.filter((v) => v === c).length).pop(); const owners = truth.filter((x, i) => b.labels[i] === l); if (owners.filter((x) => x === +t).length >= owners.length * 0.5) found++; }
+  }
+  assert.ok(total > 5 && found / total > 0.65, `rare speakers found ${found}/${total}`);
+});

@@ -1,6 +1,7 @@
 // The "thinking" layer: turns transcript lines into translations, word meanings, answers and notes.
 const claude = require('./claude');
 const P = require('./prompts');
+const A = require('./answerlint');
 const store = require('./store');
 const mem = require('./memory');
 const { needsWeb } = require('./web');
@@ -141,7 +142,20 @@ async function answer({ question, lines, sessionId, refine, previous, onDelta })
     model: web ? s.smartModel : (refine ? s.fastModel : s.smartModel), system: P.answerSystem(s.target, s.replyStyle, s.myVoice, s.english, s.level, s.length, isExplainer(question)),
     tools: web ? ['WebSearch', 'WebFetch'] : [], onDelta, timeoutMs: web ? 90000 : 60000,
   });
-  const out = { kind: 'reply', ...parseReply(raw, isExplainer(question) ? 'explain' : s.length), usedMemory: !!(memory || prof || bb), usedBrief: !!bb, usedWeb: web, needsProfile: !prof && !memory && !bb };
+  const explainer = isExplainer(question), parsed = parseReply(raw, explainer ? 'explain' : s.length);
+  const sources = [bb, prof, memory, recentContext(lines), question, previous || ''].join('\n');
+  // quality guard: tidy what code can tidy, then ONE focused rewrite if something serious remains, then warn about any figure that is not in their material
+  parsed.beats = A.autofix(parsed.beats); let lr = A.lint(parsed.beats, { explainer, length: s.length, sources }), repaired = false;
+  if (!refine && !web && lr.hard) {
+    try {
+      const fixedRaw = await claude.run(`${prompt}\n\nPREVIOUS REPLY:\n${parsed.beats.join(' ')}\n\nREFINE: ${A.repairNote(lr.violations)}`, { model: s.smartModel, system: P.answerSystem(s.target, s.replyStyle, s.myVoice, s.english, s.level, s.length, explainer), tools: [], timeoutMs: 45000 });
+      const p2 = parseReply(fixedRaw, explainer ? 'explain' : s.length); p2.beats = A.autofix(p2.beats); const l2 = A.lint(p2.beats, { explainer, length: s.length, sources });
+      if (p2.beats.length && l2.violations.filter((x) => x.hard).length <= lr.violations.filter((x) => x.hard).length) { Object.assign(parsed, p2); lr = l2; repaired = true; }
+    } catch (e) { /* keep the first draft: it is still usable */ }
+  }
+  parsed.say = parsed.beats.join(' ');
+  if (lr.ungrounded.length) parsed.missing = [...(parsed.missing || []), `Check before saying: ${lr.ungrounded.join(', ')} is not in your files or notes.`].slice(0, 3);
+  const out = { kind: 'reply', ...parsed, repaired, quality: lr.violations.length, usedMemory: !!(memory || prof || bb), usedBrief: !!bb, usedWeb: web, needsProfile: !prof && !memory && !bb };
   if (!refine && !web && out.beats && out.beats.length) { replyCache.set(ck, out); if (replyCache.size > 80) replyCache.delete(replyCache.keys().next().value); }
   return out;
 }
