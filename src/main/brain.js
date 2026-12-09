@@ -7,6 +7,9 @@ const mem = require('./memory');
 const { needsWeb } = require('./web');
 const { looksLikeInterview } = require('./interview');
 const { parseRecall, buildContext, pick } = require('./recall');
+const X = require('./exec');
+// Open promises and last contact for every known person named in `text` (local, instant).
+function peopleContext(text) { try { const ss = store.allSessions(); return X.briefContext(text, ss, X.collect(ss), store.getLedger()); } catch { return ''; } }
 
 const defCache = new Map();
 let index = null, indexKey = '';
@@ -103,7 +106,9 @@ async function prepareBrief(id) {
     ...(b.files || []).map((f) => `FILE ${f.name}:\n${f.text.slice(0, 14000)}`), (b.updates || []).length ? 'UPDATES (user, newest last):\n' + b.updates.map((u) => '- ' + u.text).join('\n') : ''].filter(Boolean).join('\n\n').slice(0, 70000);
   const pastQ = mem.search(getIndex(), (b.description || '') + ' ' + ((b.updates || []).map((u) => u.text).join(' ')), 3);
   const past = pastQ.length ? '\n\nPAST MEETINGS AND NOTES THAT MAY BE RELEVANT:\n' + pastQ.map((h) => `[${h.src}] ${h.text.slice(0, 600)}`).join('\n---\n') : '';
-  const raw = await claude.run(src + past, { model: s.smartModel, system: P.briefSystem(), timeoutMs: 150000 });
+  const pc = peopleContext((b.description || '') + ' ' + ((b.updates || []).map((u) => u.text).join(' ')));
+  const withPeople = pc ? '\n\nWHAT IS OPEN WITH PEOPLE IN THIS MEETING (from earlier meetings; mention anything overdue):\n' + pc : '';
+  const raw = await claude.run(src + past + withPeople, { model: s.smartModel, system: P.briefSystem(), timeoutMs: 150000 });
   const g = claude.extractJson(raw); if (!g || !g.headline) throw new Error('Could not build the brief. Try again.');
   return store.saveBrief({ ...b, generated: g, generatedAt: new Date().toISOString() });
 }
@@ -137,7 +142,8 @@ async function answer({ question, lines, sessionId, refine, previous, onDelta })
   const prof = profileBlock();
   const web = s.allowWeb && needsWeb(question);
   const bb = briefBlock(brief, question);
-  const prompt = `${bb ? `BRIEF (prepared for this meeting):\n${bb}\n\n` : ''}${prof ? `PROFILE (facts about the user):\n${prof}\n\n` : ''}${memory ? `MEMORY (their documents and past meetings):\n${memory}\n\n` : ''}RECENT CONVERSATION:\n${recentContext(lines)}\n\nTHE OTHER SIDE JUST SAID:\n${question}${refine ? `\n\nPREVIOUS REPLY:\n${previous || ''}\n\nREFINE: ${refine}` : ''}`;
+  const pc = peopleContext(question + ' ' + recentContext(lines, 4));
+  const prompt = `${pc ? `PEOPLE (earlier meetings, open promises):\n${pc}\n\n` : ''}${bb ? `BRIEF (prepared for this meeting):\n${bb}\n\n` : ''}${prof ? `PROFILE (facts about the user):\n${prof}\n\n` : ''}${memory ? `MEMORY (their documents and past meetings):\n${memory}\n\n` : ''}RECENT CONVERSATION:\n${recentContext(lines)}\n\nTHE OTHER SIDE JUST SAID:\n${question}${refine ? `\n\nPREVIOUS REPLY:\n${previous || ''}\n\nREFINE: ${refine}` : ''}`;
   const raw = await claude.run(prompt, {
     model: web ? s.smartModel : (refine ? s.fastModel : s.smartModel), system: P.answerSystem(s.target, s.replyStyle, s.myVoice, s.english, s.level, s.length, isExplainer(question)),
     tools: web ? ['WebSearch', 'WebFetch'] : [], onDelta, timeoutMs: web ? 90000 : 60000,

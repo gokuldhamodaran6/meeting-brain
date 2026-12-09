@@ -293,6 +293,12 @@ h('kb:addFiles', async () => {
   return { added, errors };
 });
 
+const X = require('./exec');
+h('exec:open', () => X.open(X.collect(store.allSessions()), store.getLedger()));
+h('exec:done', ({ id, done }) => { store.setItemDone(String(id), !!done); return true; });
+h('exec:people', () => X.people(store.allSessions()).slice(0, 80));
+h('exec:person', ({ name }) => X.person(String(name || ''), store.allSessions(), X.collect(store.allSessions()), store.getLedger()));
+h('exec:weekly', ({ days }) => { const ss = store.allSessions(); return X.weekly(ss, X.collect(ss), store.getLedger(), Date.now(), Math.min(60, Math.max(1, +days || 7))); });
 h('memory:usage', () => store.usage());
 h('trust:info', () => {
   const pol = require('./policy'), P = pol.get(), st = store.getSettings(), pv = providers.get(), au = require('./audit');

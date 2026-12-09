@@ -327,3 +327,6 @@ body.overlay .askpanel,body.overlay .askbtn{display:none!important}
 .dmem{margin-top:10px;border-top:1px solid var(--line);padding-top:8px}.dmem>b{display:block;font-size:11px;text-transform:uppercase;letter-spacing:.04em;color:var(--tx2);margin-bottom:4px}
 .dm{display:block;width:100%;text-align:left;background:transparent;border:0;color:inherit;font:inherit;padding:4px 0;cursor:pointer}.dm span{display:block;font-size:11px;color:var(--tx2)}.dm em{display:block;font-style:normal;font-size:12px}.dm:hover em{color:var(--acc2)}
 .dchips{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}.dchip{border:1px solid var(--line);background:var(--surface);color:var(--tx);border-radius:99px;padding:3px 10px;font:inherit;font-size:12px;cursor:pointer}.dchip:hover{background:var(--surface2)}.dchip.alt{color:var(--tx2)}
+
+.oi{display:flex;gap:10px;align-items:flex-start;padding:7px 0;border-bottom:1px solid var(--line);cursor:pointer}.oi small{display:block;color:var(--tx2);font-size:12px}.oi.od b,.bad{color:#ff6b61}.oi input{margin-top:4px}
+#weekBody ul{margin:4px 0 10px;padding-left:18px}#weekBody small{color:var(--tx2)}#peopleBody small{opacity:.6;margin-left:4px}

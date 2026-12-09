@@ -518,7 +518,33 @@ function drawTimeline() {
   const first = yrs.keys().next().value;
   el.innerHTML = [...yrs].map(([y, ms]) => `<details class="tly" ${y === first || q ? 'open' : ''}><summary><b>${y}</b> <small>${[...ms.values()].reduce((n, a) => n + a.length, 0)} meetings</small></summary>${[...ms].map(([m, list]) => `<div class="tlm"><h4>${m} <small>${list.length}</small></h4><div class="mgrid">${list.map(meetCard).join('')}</div></div>`).join('')}</details>`).join('');
 }
-async function refreshHistory() { histCache = await mb.call('session:list'); drawToday(); drawTimeline(); }
+async function refreshHistory() { histCache = await mb.call('session:list'); drawToday(); drawTimeline(); drawExec().catch(() => {}); }
+// ---- executive view: open commitments, people, the week ----
+const dueLbl = (i) => (i.due ? (i.overdue ? 'overdue since ' : 'due ') + fmtDay(i.due + 'T12:00:00') : 'no date');
+const itemRow = (i) => `<label class="oi${i.overdue ? ' od' : ''}"><input type="checkbox" data-done="${esc(i.id)}"><span><b>${esc(i.who)}</b>: ${esc(i.what)}<small>${esc(dueLbl(i))}${i.slipping ? ' · came up ' + i.mentions + ' times' : ''} · <a href="#" data-mopen="${esc(i.sid)}">${esc(i.title)}</a></small></span></label>`;
+let wkDays = 7;
+async function drawExec() {
+  const [open, people, wk] = await Promise.all([mb.call('exec:open'), mb.call('exec:people'), mb.call('exec:weekly', { days: wkDays })]);
+  $('#openBody').innerHTML = open.length ? open.slice(0, 40).map(itemRow).join('') : '<p class="hint">Nothing open. Promises from your meetings show up here after each meeting ends.</p>';
+  $('#peopleBody').innerHTML = people.length ? people.slice(0, 40).map((p) => `<button class="dchip" data-person="${esc(p.name)}">${esc(p.name)} <small>${p.meetings.length}</small></button>`).join('') : '<p class="hint">People appear here once your meeting notes name them.</p>';
+  const li = (a, f) => (a.length ? `<ul>${a.slice(0, 6).map(f).join('')}</ul>` : '');
+  $('#weekBody').innerHTML = `<p><b>${wk.meetings}</b> meeting${wk.meetings === 1 ? '' : 's'} in the last ${wk.days} days${wk.people.length ? ' with ' + esc(wk.people.slice(0, 6).join(', ')) : ''}.</p>`
+    + (wk.overdue.length ? `<p class="bad"><b>${wk.overdue.length} overdue</b></p>${li(wk.overdue, (i) => `<li>${esc(i.who)}: ${esc(i.what)} <small>${esc(dueLbl(i))}</small></li>`)}` : '')
+    + (wk.dueSoon.length ? `<p><b>Due in the next 7 days</b></p>${li(wk.dueSoon, (i) => `<li>${esc(i.who)}: ${esc(i.what)} <small>${esc(dueLbl(i))}</small></li>`)}` : '')
+    + (wk.slipping.length ? `<p><b>Keeps coming up</b></p>${li(wk.slipping, (i) => `<li>${esc(i.who)}: ${esc(i.what)} <small>${i.mentions} meetings</small></li>`)}` : '')
+    + (wk.decisions.length ? `<p><b>Decided</b></p>${li(wk.decisions, (d) => `<li>${esc(d.text)} <small>${esc(d.title)}</small></li>`)}` : '');
+}
+$('#wk7').onclick = () => { wkDays = 7; drawExec(); }; $('#wk30').onclick = () => { wkDays = 30; drawExec(); };
+document.addEventListener('change', async (e) => { const c = e.target.closest('[data-done]'); if (c) { await mb.call('exec:done', { id: c.dataset.done, done: c.checked }); drawExec(); } });
+document.addEventListener('click', async (e) => {
+  if (e.target.closest('a[data-mopen]')) { e.preventDefault(); return; } // the transcript handler above opens the meeting
+  const b = e.target.closest('[data-person]'); if (!b) return;
+  const c = await mb.call('exec:person', { name: b.dataset.person }); if (!c) return;
+  $('#personBody').innerHTML = `<div class="dh"><b>${esc(c.name)}</b><span class="dk">${c.meetings} meetings</span></div><div class="hint">First met ${esc(fmtDay(c.first))} · last ${esc(fmtDay(c.last))}</div>`
+    + (c.open.length ? `<p><b>Open with ${esc(c.name.split(' ')[0])}</b></p>${c.open.map(itemRow).join('')}` : '<p class="hint">Nothing open with them.</p>')
+    + (c.decisions.length ? `<p><b>Decided together</b></p><ul>${c.decisions.map((d) => `<li>${esc(d.text)} <small>${esc(d.title)}</small></li>`).join('')}</ul>` : '')
+    + `<p><b>Recent meetings</b></p>${c.recent.map((m) => `<button class="dm" data-mopen="${esc(m.id)}"><span>${esc(fmtDay(m.at))} · ${esc(m.title)}</span><em>${esc(m.summary)}</em></button>`).join('')}`;
+});
 $('#memQ').oninput = drawTimeline;
 $('#memErase').onclick = async () => {
   if (!histCache.length) return; if (!confirm('Erase ALL ' + histCache.length + ' saved meetings from your storage? This cannot be undone.')) return;
