@@ -1,7 +1,7 @@
 {
   "name": "meeting-brain",
   "productName": "Meeting Brain",
-  "version": "2.23.0",
+  "version": "2.24.0",
   "description": "Live transcription, translation, word meanings and instant answers for meetings. Visible, consent-first, runs locally on your Claude login.",
   "main": "src/main/main.js",
   "scripts": {
@@ -14,14 +14,17 @@
   },
   "dependencies": {
     "@huggingface/transformers": "^3.7.0",
+    "electron-updater": "^6.3.9",
     "mammoth": "^1.8.0",
     "pdf-parse": "^1.1.1",
-    "xlsx": "^0.18.5",
-    "electron-updater": "^6.3.9"
+    "xlsx": "^0.18.5"
   },
   "devDependencies": {
+    "@electron/fuses": "^2.1.3",
     "electron": "^33.2.0",
-    "electron-builder": "^25.1.8"
+    "electron-builder": "^25.1.8",
+    "javascript-obfuscator": "^5.12.0",
+    "terser": "^5.51.4"
   },
   "build": {
     "afterPack": "scripts/adhoc-sign.js",

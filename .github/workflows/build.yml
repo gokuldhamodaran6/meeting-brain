@@ -18,6 +18,8 @@ jobs:
         with: { node-version: 22 }
       - run: npm ci || npm install
       - run: npm test
+      # Ship scrambled code: minified, strings hidden, names mangled (see scripts/protect.js). Source on GitHub stays readable to us only.
+      - run: node scripts/protect.js
       # Unsigned until signing certificates are added as repository secrets (CSC_LINK, CSC_KEY_PASSWORD, APPLE_ID ...).
       - run: npx electron-builder --publish never
         env: { CSC_IDENTITY_AUTO_DISCOVERY: 'false' }

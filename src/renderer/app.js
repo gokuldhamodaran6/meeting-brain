@@ -139,9 +139,9 @@ function commit(c) {
 const aq = []; let aRun = 0; const QRE = /\?\s*$|^(what|why|how|who|when|where|which|can|could|would|should|do|does|did|is|are|will|tell|explain|describe)\b/i;
 // ---- live: promises and decisions as they are said, and numbers that clash with the record ----
 let liveFlags = [], liveItems = [], intelOpen = false;
-async function liveFeed(l) {
+async function liveFeed(l, over) { // over: the English translation of a non-English line, fed as its own line so promises and numbers are caught in any language
   try {
-    const r = await mb.call('live:feed', { sessionId: session && session.id, briefId: S.activeBrief, line: { id: l.id, text: l.text, stream: l.stream, ts: l.ts }, who: nameOf(l) });
+    const r = await mb.call('live:feed', { sessionId: session && session.id, briefId: S.activeBrief, line: { id: over ? l.id + 't' : l.id, text: over || l.text, stream: l.stream, ts: l.ts }, who: nameOf(l) });
     if (r.flags.length) liveFlags = [...r.flags.map((f) => ({ ...f, k: Math.random().toString(36).slice(2) })), ...liveFlags].slice(0, 5);
     liveItems = r.all || liveItems; drawIntel();
   } catch {}
@@ -170,7 +170,7 @@ async function analyze(l) {
     const idx = lines.indexOf(l);
     const ctx = lines.slice(Math.max(0, idx - 4), idx).map((x) => `${nameOf(x)}: ${x.fixed || x.text}`).join('\n');
     const a = await mb.call('brain:analyze', { text: l.text, ctx });
-    Object.assign(l, { lang: a.lang, code: a.code, translation: a.translation, terms: a.terms || [], fixed: a.fixed || l.text, question: !!a.question, analyzed: true });
+    Object.assign(l, { lang: a.lang, code: a.code, translation: a.translation, terms: a.terms || [], fixed: a.fixed || l.text, question: !!a.question, analyzed: true }); if (a.code && a.code !== 'en' && a.translation && a.translation.trim().length > 8) liveFeed(l, a.translation.trim());
     renderLine(l); (l.terms || []).forEach(() => {});
     if (l.stream === 'sys' && l.question && S.autoAnswer && !S.transcribeOnly && !interview && replyBusy < 2) ask(l.fixed || l.text, { auto: true });
   } catch (e) { l.analyzed = true; renderLine(l); status(e.message, true); }
