@@ -92,6 +92,12 @@ app.whenReady().then(() => {
   // Hotkey: show/hide the window from any app (Cmd/Ctrl + Shift + Space).
   globalShortcut.register('CommandOrControl+Shift+Space', () => { if (!win) return; if (win.isVisible() && win.isFocused()) win.hide(); else { win.show(); win.focus(); } });
   startStt();
+  // Reminders for planned meetings (while the app is open): 10 minutes before the time you set in Prepare.
+  const reminded = new Set();
+  setInterval(() => { try { const { Notification } = require('electron'); if (!Notification.isSupported()) return;
+    for (const b of store.getBriefs()) { if (!b.when) continue; const key = b.id + '|' + b.when; if (reminded.has(key)) continue; const d = Date.parse(b.when) - Date.now(); if (d > 10 * 60000 || d < -5 * 60000) continue; reminded.add(key);
+      const n = new Notification({ title: `${b.name || b.title || 'Meeting'} ${d > 60000 ? 'starts in ' + Math.round(d / 60000) + ' min' : 'is starting now'}`, body: b.generated ? 'Your briefing is ready. Open Meeting Brain and press Start.' : 'Open Meeting Brain to prepare or start.' });
+      n.on('click', () => { if (win) { win.show(); win.focus(); } }); n.show(); } } catch {} }, 30000);
   // Weekly housekeeping: shrink old meetings in the background (only when Claude is reachable).
   setTimeout(async () => { try { const f = path.join(app.getPath('userData'), 'last-compact.txt'); const last = fs.existsSync(f) ? +fs.readFileSync(f, 'utf8') : 0; if (Date.now() - last > 7 * 86400000) { await require('./compaction').run({ store, makeNotes: brain.notes, summarize: brain.summarize }); fs.writeFileSync(f, String(Date.now())); } } catch {} }, 60000);
   app.on('activate', () => { if (!BrowserWindow.getAllWindows().length) createWindow(); });

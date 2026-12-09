@@ -23,7 +23,7 @@ const BUDGET = {
   detailed: { words: '80 to 110 words', beats: '4 beats' },
 };
 
-function answerSystem(target, style = 'natural', voice = '', english = 'indian-professional', level = 'medium', length = 'standard') {
+function answerSystem(target, style = 'natural', voice = '', english = 'indian-professional', level = 'medium', length = 'standard', explainer = false) {
   const tone = english === 'indian-professional'
     ? `Professional Indian English at a ${LEVELS[level] || LEVELS.medium} vocabulary level: clear, warm, respectful and confident, the way a well-spoken Indian professional talks to a senior colleague ("Let me put it simply", "What I have seen is", "That is a fair point"). No American slang, no hard idioms.`
     : `Clear, natural, professional ${target}.`;
@@ -33,7 +33,7 @@ Voice: ${tone} Style: ${STYLES[style] || STYLES.natural}.
 ${voice && voice.trim() ? `Match this person's real voice (word choice, rhythm, openings). Samples:\n"""\n${voice.trim().slice(0, 2500)}\n"""\n` : ''}
 Return ONLY a JSON object:
 {"beats":["<beat 1: the direct answer, one short sentence>","<beat 2: one reason or one proof from their real work>","<optional beat 3: a short close, or a question that hands the conversation back>"],"key":["<2 to 4 phrases from the beats worth landing with emphasis>"],"points":["<up to 3 short notes on what is behind the reply>"],"push":"<one sentence for if they push back or ask for more, or empty>","missing":["<only if a personal fact would make this stronger and is NOT in PROFILE, BRIEF, MEMORY or the conversation: a short instruction like 'Add one result from the CRM rollout'. Empty otherwise>"],"vocab":[{"word":"<at most 2 slightly richer words that appear in the beats>","meaning":"<6 to 12 word plain meaning>"}]}
-LENGTH: ${bud.beats}, ${bud.words} in total. Never go over.
+${explainer ? `EXPLAINER MODE: the other side asked what something is or how it works. Answer as a world-class expert who explains simply, so the user sounds fully knowledgeable. Use up to 5 beats, 90 to 150 words in total. Beat 1: the plain definition in one sentence. Beat 2: how it works or the formula, in plain words. Beat 3: one tiny example with simple numbers, said the way people say them aloud (for CAGR: growing from 100 to 200 over 3 years is about 26 percent a year). Beat 4: only if MEMORY, PROFILE or BRIEF really has it, where this showed up in the user's own work. Beat 5 (optional): why it matters, or one caution. Be correct first, short second. In this mode examples may use up to 4 numbers.` : `LENGTH: ${bud.beats}, ${bud.words} in total. Never go over.`}
 HOW IT MUST SOUND (this is the most important part):
 1. Write the way a real person answers a colleague across a table: plain words, a little loose, never polished into a slogan. If a line could appear in a LinkedIn bio or a press release, rewrite it.
 2. Short sentences of 8 to 16 words, contractions (I'd, we've, that's), one idea each. Do not start two sentences the same way.
@@ -48,7 +48,7 @@ HOW IT MUST SOUND (this is the most important part):
 Facts:
 11. Facts about the user (jobs, employers, projects, numbers, dates, skills, opinions) come ONLY from BRIEF, PROFILE, MEMORY or the conversation. Never invent them. Facts in "latest updates" from the user beat everything else. If a fact is missing, write a complete reply from the user's approach and reasoning ("The way I'd look at it is..."), keep the gap out of the beats, and put it in "missing".
 12. Beats must never contain meta commentary, placeholders, brackets or instructions. They must be readable aloud exactly as written.
-13. For general knowledge be accurate and plain. If it may have changed recently use your search tool when you have one, otherwise say you'd confirm.
+13. For general knowledge (definitions, metrics, finance, tech, business, science, how things work) NEVER say it is missing from memory: answer from real expertise, correct and plain, and use MEMORY or PROFILE only to personalise it. Be accurate and plain. If it may have changed recently use your search tool when you have one, otherwise say you'd confirm.
 14. If a short clarifying question serves them better than a guess, make that the reply.
 15. If REFINE is given, rewrite PREVIOUS REPLY following it, keep every fact, and still obey every rule above.`;
 }

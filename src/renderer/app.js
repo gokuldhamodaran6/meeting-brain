@@ -336,12 +336,14 @@ async function endMeeting() {
   ended.ended = true; ended.briefId = ended.briefId || (doneBrief && doneBrief.id); ended.endedAt = new Date().toISOString();
   view('live'); $('#lastBar').classList.remove('hidden'); $('#lastBar').innerHTML = '<span class="hint">Saving this meeting to Memory and writing the summary…</span>';
   session = ended; let n = null;
-  if (lines.length >= 2) n = await makeNotes(); // stores the summary on the session
+  const words = lines.reduce((a, l) => a + String(l.fixed || l.text || '').split(/\s+/).filter(Boolean).length, 0);
+  if (lines.length >= 2 && words >= 25) n = await makeNotes(); // stores the summary on the session
+  else if (session) { session.title = session.title && !/^Meeting\b/.test(session.title) ? session.title : 'Short recording'; }
   await saveNow(); shown = { ...ended, lines: ended.lines };
   let removed = false;
   if (n && n.summary) { const r = await mb.call('session:compact', { id: ended.id }).catch(() => ({ kept: true })); removed = !r.kept; }
   session = null; status(n ? 'Saved to Memory.' : 'Saved.'); lastEnded = ended.id; mb.call('update:state').then(showUpd).catch(() => {});
-  await showLast(removed);
+  status(!n && words < 25 ? 'That was too short to summarise, so it is saved as a short recording.' : removed ? 'Saved to Memory as a summary. The transcript stays here until you start a new meeting.' : 'Saved to Memory.');
 }
 async function makeNotes() {
   if (!lines.length) { $('#notes').innerHTML = '<p class="hint">Nothing transcribed yet.</p>'; return; }
@@ -765,17 +767,7 @@ mb.onUpdate((u) => showUpd(u));
 
 
 // ---------- the last meeting stays on Live until a new one starts ----------
-async function showLast(removed) {
-  const bar = $('#lastBar'); if (!bar) return;
-  if (running || paused) { bar.classList.add('hidden'); return; }
-  const l = await mb.call('session:list').catch(() => []); const m = l.find((x) => x.summary || x.lines || x.ended);
-  if (!m) { bar.classList.add('hidden'); return; }
-  const kp = li(m.keyPoints, 3), ac = li(m.actionItems, 3); const hasTx = lines.length > 0;
-  bar.innerHTML = `<div class="lb-h"><div><span class="lb-k">LAST MEETING</span><b>${esc(m.title)}</b><small>${dateLbl(m.startedAt)} · ${timeLbl(m.startedAt)}</small></div><div class="row"><button class="btn sm pri" data-lopen="${m.id}">Open summary</button><button class="btn sm" data-lask="${m.id}">Ask about it</button>${hasTx ? '<button class="btn sm" id="lbDl">Download transcript</button>' : ''}</div></div>
-    ${m.summary ? `<p class="lb-s">${esc(m.summary)}</p>` : ''}${kp ? `<div class="lb-c"><div><h5>Key points</h5><ul>${kp}</ul></div>${ac ? `<div><h5>Actions</h5><ul>${ac}</ul></div>` : ''}</div>` : ''}
-    <p class="hint lb-f">Saved in Memory for life as a summary${m.compacted || removed ? ', and the full transcript was removed from storage to keep it small' : ''}. ${hasTx ? 'The transcript below stays here until you start a new meeting.' : ''} Press <b>Start</b> for a new meeting.</p>`;
-  bar.classList.remove('hidden');
-}
+async function showLast() { const bar = $('#lastBar'); if (bar) { bar.classList.add('hidden'); bar.innerHTML = ''; } } // the summary lives in Memory; Live only shows the transcript
 $('#lastBar').onclick = (e) => {
   const o = e.target.closest('[data-lopen]'); if (o) return openSummary(o.dataset.lopen, 'live');
   const a = e.target.closest('[data-lask]'); if (a) return openAsk('Tell me the important points and action items from my last meeting.');

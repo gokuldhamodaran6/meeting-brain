@@ -55,7 +55,7 @@ function profileBlock() {
 }
 
 const wc = (t) => String(t || '').trim().split(/\s+/).filter(Boolean).length;
-const CAPS = { brief: 62, standard: 100, detailed: 150 };
+const CAPS = { brief: 62, standard: 100, detailed: 150, explain: 170 };
 function splitSentences(t) { return String(t || '').split(/(?<=[.?!])\s+/).map((x) => x.trim()).filter(Boolean); }
 
 function parseReply(raw, length = 'standard') {
@@ -120,6 +120,8 @@ function find(question, { sessionId = null } = {}) {
   const pool = pick(r, { sessions: store.allSessions(), currentId: sessionId, question: q }).slice(0, 6);
   return { label: r.label, meetings: pool.map((s) => { const n = s.notes || {}; return { id: s.id, title: s.title, startedAt: s.startedAt, summary: n.summary || '', keyPoints: (n.keyPoints || []).slice(0, 5), actionItems: (n.actionItems || []).slice(0, 5) }; }) };
 }
+const EXPLAIN = /^\s*(so,?\s+|okay,?\s+|and\s+)?(what('s| is| are| does| do)|how (does|do|is|are)|explain|define|can you (explain|tell|walk)|could you (explain|tell)|tell me (about|what)|why (is|are|do|does)|difference between|what.s the difference|meaning of|walk me through)\b/i;
+const isExplainer = (q) => EXPLAIN.test(String(q || '')) || /\b(stand(s)? for|full form of)\b/i.test(String(q || ''));
 async function answer({ question, lines, sessionId, refine, previous, onDelta }) {
   const s = store.getSettings();
   const r = parseRecall(question);
@@ -128,7 +130,7 @@ async function answer({ question, lines, sessionId, refine, previous, onDelta })
   if (looksLikeInterview(lines) || briefDeclaresInterview(brief)) {
     return { kind: 'blocked', blocked: true, say: 'This call looks like a job interview, so live reply drafting is switched off. Notes, translation and word meanings still work, and Practice mode can rehearse with you.' };
   }
-  const ck = [question.toLowerCase().replace(/[^\p{L}\p{N} ]/gu, '').trim(), s.activeBrief, (brief && brief.updatedAt) || '', (store.getProfile() || {}).card ? String((store.getProfile() || {}).card).length : 0, s.length, s.replyStyle, s.english, s.level].join('|');
+  const ck = [isExplainer(question) ? 'x' : '', question.toLowerCase().replace(/[^\p{L}\p{N} ]/gu, '').trim(), s.activeBrief, (brief && brief.updatedAt) || '', (store.getProfile() || {}).card ? String((store.getProfile() || {}).card).length : 0, s.length, s.replyStyle, s.english, s.level].join('|');
   if (!refine && replyCache.has(ck)) return replyCache.get(ck);
   const memory = memoryFor(question + ' ' + recentContext(lines, 4), s);
   const prof = profileBlock();
@@ -136,10 +138,10 @@ async function answer({ question, lines, sessionId, refine, previous, onDelta })
   const bb = briefBlock(brief, question);
   const prompt = `${bb ? `BRIEF (prepared for this meeting):\n${bb}\n\n` : ''}${prof ? `PROFILE (facts about the user):\n${prof}\n\n` : ''}${memory ? `MEMORY (their documents and past meetings):\n${memory}\n\n` : ''}RECENT CONVERSATION:\n${recentContext(lines)}\n\nTHE OTHER SIDE JUST SAID:\n${question}${refine ? `\n\nPREVIOUS REPLY:\n${previous || ''}\n\nREFINE: ${refine}` : ''}`;
   const raw = await claude.run(prompt, {
-    model: web ? s.smartModel : (refine ? s.fastModel : s.smartModel), system: P.answerSystem(s.target, s.replyStyle, s.myVoice, s.english, s.level, s.length),
+    model: web ? s.smartModel : (refine ? s.fastModel : s.smartModel), system: P.answerSystem(s.target, s.replyStyle, s.myVoice, s.english, s.level, s.length, isExplainer(question)),
     tools: web ? ['WebSearch', 'WebFetch'] : [], onDelta, timeoutMs: web ? 90000 : 60000,
   });
-  const out = { kind: 'reply', ...parseReply(raw, s.length), usedMemory: !!(memory || prof || bb), usedBrief: !!bb, usedWeb: web, needsProfile: !prof && !memory && !bb };
+  const out = { kind: 'reply', ...parseReply(raw, isExplainer(question) ? 'explain' : s.length), usedMemory: !!(memory || prof || bb), usedBrief: !!bb, usedWeb: web, needsProfile: !prof && !memory && !bb };
   if (!refine && !web && out.beats && out.beats.length) { replyCache.set(ck, out); if (replyCache.size > 80) replyCache.delete(replyCache.keys().next().value); }
   return out;
 }
