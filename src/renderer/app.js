@@ -80,8 +80,9 @@ let soloChecked = false; // reset per meeting in start()
 function relabel(labels) { // move earlier lines to the person the clustering now thinks said them
   let changed = false;
   for (const l of lines) { if (l.stream !== 'sys' || l.seg == null || l.userSet) continue; const nl = labels[l.seg]; if (nl != null && nl !== l.spk) { l.spk = nl; changed = true; } }
-  if (changed) renderAll();
+  if (changed) { clearTimeout(relabelT); relabelT = setTimeout(renderAll, 600); } // a long transcript is redrawn at most once in a while, never on every phrase
 }
+let relabelT = null;
 async function onSegment(label, audio, meta) {
   const stream = label === 'Them' ? 'sys' : 'mic';
   pendingStt++; if (running) status(`Listening… ${pendingStt > 1 ? pendingStt + ' phrases being transcribed' : ''}`, false, true);
@@ -89,6 +90,7 @@ async function onSegment(label, audio, meta) {
     const r = await mb.call('stt:transcribe', { audio, model: S.whisper, embed: stream === 'sys', snrDb: meta && meta.snrDb, instant: S.instantTranslate !== false && S.target === 'English' });
     if (r.names) { let ch = false; for (const k in r.names) if (spkNames[k] !== r.names[k]) { spkNames[k] = r.names[k]; ch = true; } if (ch) renderAll(); }
     if (r.count && r.count !== spkCount) { const was = spkCount; spkCount = r.count; if (was < 2 && spkCount >= 2) renderAll(); if (spkCount > was && was >= 1 && !(r.names && r.names[spkCount - 1])) status('A new voice joined. Click their name in the transcript to tell me who it is.', false, true); }
+    if (r.speedNote) status(r.speedNote, false, true);
     if (r.labels && stream === 'sys') relabel(r.labels); // clustering refines earlier lines as it hears more of each voice
     const text = (r.text || '').replace(/\s+/g, ' ').trim();
     if (!soloChecked && lines.length >= 4 && running) { soloChecked = true; $('#soloHint').classList.toggle('hidden', captures.length > 1 || roomMode); }

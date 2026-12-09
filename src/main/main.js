@@ -69,6 +69,10 @@ function startStt() {
   stt = new Worker(path.join(__dirname, 'stt-worker.js'), { workerData: { cacheDir: path.join(app.getPath('userData'), 'models') } });
   stt.on('message', (m) => {
     if (m.type === 'result') { const p = pending.get(m.id); if (p) { pending.delete(m.id); p.resolve(m); } }
+    else if (m.type === 'bench') {
+      const lighter = require('./speed').SpeedGovernor.calibrate(m.model, m.ms);
+      if (lighter) { store.setSettings({ whisperAuto: lighter }); push('stt:event', { type: 'status', text: `Tuned for real time: this computer needs the ${lighter} speech model (${m.model} took ${(m.ms / 1000).toFixed(1)} s for 2 s of audio).` }); stt.postMessage({ type: 'load', model: lighter }); }
+    }
     else if (win && !win.isDestroyed()) win.webContents.send('stt:event', m);
   });
   stt.on('error', (e) => { if (win) win.webContents.send('stt:event', { type: 'error', error: String(e.message) }); });
@@ -199,24 +203,28 @@ h('update:install', () => { updater.install({ app, shell }); return updater.getS
 h('update:manual', () => updater.openManual(shell));
 h('open:url', ({ url }) => { if (!/^https:\/\/(meeting-brain\.pages\.dev|github\.com\/gokuldhamodaran6\/meeting-brain)(\/|$|#|\?)/.test(String(url))) throw new Error('Blocked link'); shell.openExternal(url); return true; });
 h('settings:get', () => store.getSettings());
-h('settings:set', (p) => { const s = store.setSettings(p); if ('pinOnTop' in p || 'opacity' in p) applyPin(s); return s; });
+h('settings:set', (p) => { if ('whisper' in p) p = { ...p, whisperAuto: '' }; /* a new choice is timed again */ const s = store.setSettings(p); if ('pinOnTop' in p || 'opacity' in p) applyPin(s); return s; });
 
-h('stt:load', ({ model }) => { startStt(); stt.postMessage({ type: 'load', model }); return true; });
+h('stt:load', ({ model }) => { startStt(); stt.postMessage({ type: 'load', model: require('./speed').SpeedGovernor.pick(model, store.getSettings().whisperAuto) }); return true; });
 h('speaker:expected', ({ n }) => { book.setExpected(n || 0); return true; });
 h('speaker:reset', () => { book.reset(store.getVoices()); return book.names(); });
 h('speaker:name', ({ idx, name }) => { const v = book.setName(idx, name); if (v) store.saveVoice(v); return book.names(); });
 h('speaker:voices', () => store.getVoices().map((v) => ({ name: v.name, n: v.n })));
 h('speaker:forget', ({ name }) => { store.deleteVoice(name); return true; });
+const { SpeedGovernor } = require('./speed'); const gov = new SpeedGovernor(); let sttWarm = false;
 h('stt:transcribe', async ({ audio, model, language, embed, instant, snrDb }) => {
   startStt();
-  const id = sttSeq++;
-  const stt1 = new Promise((resolve) => { pending.set(id, { resolve }); stt.postMessage({ type: 'transcribe', id, audio, model, language, embed: false, instant: !!instant }); setTimeout(() => { if (pending.has(id)) { pending.delete(id); resolve({ text: '', error: 'timeout' }); } }, 60000); });
-  const wantVoice = !!embed && audio.length >= 16000 * 1.3;
-  const [t, embedding] = await Promise.all([stt1, wantVoice ? embedAudio(audio) : Promise.resolve(null)]); // text and voice at the same time
+  const st = store.getSettings(), useModel = SpeedGovernor.pick(model || st.whisper, st.whisperAuto), id = sttSeq++, t0 = Date.now(), backlog = pending.size;
+  const stt1 = new Promise((resolve) => { pending.set(id, { resolve }); stt.postMessage({ type: 'transcribe', id, audio, model: useModel, language, embed: false, instant: !!instant }); setTimeout(() => { if (pending.has(id)) { pending.delete(id); resolve({ text: '', error: 'timeout' }); } }, 60000); });
+  // voice analysis runs beside the transcription, but never queues up behind itself: if it is still busy, this phrase keeps the previous speaker
+  const wantVoice = !!embed && audio.length >= 16000 * 1.3 && embPending.size === 0 && backlog < 2;
+  const [t, embedding] = await Promise.all([stt1, wantVoice ? embedAudio(audio) : Promise.resolve(null)]);
   if (t.error && !t.text) throw new Error(t.error);
+  let speedNote = null;
+  if (sttWarm) { const lighter = gov.record(useModel, (Date.now() - t0) / 1000, audio.length / 16000, backlog); if (lighter) { store.setSettings({ whisperAuto: lighter }); speedNote = `This computer is busy, so I switched to a lighter speech model (${lighter}) to keep up in real time.`; } } sttWarm = true; // the first result includes loading the model
   let speaker = null, seg = null, labels = null;
   if (embed && t.text) { speaker = book.assign(embedding, audio.length / 16000, snrDb); seg = book.seg(); labels = book.labels; }
-  return { text: t.text, english: t.english || '', speaker, seg, labels, count: book.count, names: book.names() };
+  return { text: t.text, english: t.english || '', speaker, seg, labels, count: book.count, names: book.names(), speedNote, model: useModel };
 });
 
 h('interview:check', ({ lines }) => looksLikeInterview(lines));

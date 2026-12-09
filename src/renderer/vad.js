@@ -5,8 +5,8 @@
     constructor(opts = {}) {
       this.rate = opts.rate || 16000;
       this.minSpeech = (opts.minSpeechMs || 350) / 1000 * this.rate;
-      this.endSilence = (opts.endSilenceMs || 480) / 1000 * this.rate;
-      this.maxLen = (opts.maxMs || 9000) / 1000 * this.rate;
+      this.endSilence = (opts.endSilenceMs || 380) / 1000 * this.rate;
+      this.maxLen = (opts.maxMs || 7000) / 1000 * this.rate;
       this.preRoll = (opts.preRollMs || 300) / 1000 * this.rate;
       this.floor = 0.004; this.minRms = opts.minRms || 0.012;
       this.gate = opts.gate || null; this.snrSum = 0; this.snrN = 0;

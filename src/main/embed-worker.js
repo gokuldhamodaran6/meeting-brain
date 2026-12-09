@@ -9,7 +9,7 @@ async function loadEmbedder() {
     const { AutoProcessor, AutoModel, env } = await import('@huggingface/transformers');
     env.cacheDir = workerData.cacheDir;
     const processor = await AutoProcessor.from_pretrained('Xenova/wavlm-base-plus-sv');
-    const model = await AutoModel.from_pretrained('Xenova/wavlm-base-plus-sv', { dtype: 'q8' });
+    const model = await AutoModel.from_pretrained('Xenova/wavlm-base-plus-sv', { dtype: 'q8', session_options: { intraOpNumThreads: 1, interOpNumThreads: 1 } });
     emb = { processor, model }; return emb;
   })().catch((e) => { embLoading = null; throw e; });
   return embLoading;

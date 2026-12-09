@@ -13,10 +13,12 @@ async function load(name) {
     parentPort.postMessage({ type: 'status', text: `Loading speech model (${name}). First run downloads it once.` });
     pipe = await pipeline('automatic-speech-recognition', MODELS[name] || MODELS.base, {
       dtype: { encoder_model: name === 'tiny' ? 'fp32' : 'fp32', decoder_model_merged: 'q8' },
-      device: 'cpu',
+      device: 'cpu', session_options: { intraOpNumThreads: Math.max(2, require('os').cpus().length - 2), interOpNumThreads: 1 }, // leave a couple of cores for the app and the voice model
       progress_callback: (p) => { if (p.status === 'progress' && p.file && p.file.endsWith('.onnx')) parentPort.postMessage({ type: 'progress', file: p.file, pct: Math.round(p.progress || 0) }); },
     });
     loadedName = name; loading = null;
+    // time one run on 2 s of faint noise (the first run also warms the engine up) so the app knows if this computer keeps up in real time
+    try { const noise = Float32Array.from({ length: 32000 }, () => (Math.random() - 0.5) * 0.004); await pipe(noise, { task: 'transcribe', return_timestamps: false }); const t0 = Date.now(); await pipe(noise, { task: 'transcribe', return_timestamps: false }); parentPort.postMessage({ type: 'bench', model: name, ms: Date.now() - t0 }); } catch {}
     parentPort.postMessage({ type: 'ready', model: name });
     return pipe;
   })().catch((e) => { loading = null; const msg = /fetch failed|ENOTFOUND|ECONN|network/i.test(String(e.message)) ? 'Could not download the speech model (about 150 MB, first run only). Check your internet connection and press Start again.' : String(e.message || e); parentPort.postMessage({ type: 'error', error: msg }); throw e; });
@@ -32,7 +34,7 @@ parentPort.on('message', async (m) => {
     if (m.type === 'transcribe') {
       const p = await load(m.model);
       const audio = m.audio instanceof Float32Array ? m.audio : new Float32Array(m.audio.buffer, m.audio.byteOffset || 0, Math.floor((m.audio.byteLength || m.audio.length * 4) / 4));
-      const opts = { task: 'transcribe', return_timestamps: false, chunk_length_s: 30 };
+      const opts = { task: 'transcribe', return_timestamps: false, chunk_length_s: 30, max_new_tokens: Math.min(200, Math.ceil(audio.length / 16000 * 7) + 12) }; // a phrase cannot hold more words than that: stops runaway decoding
       if (m.language) opts.language = m.language;
       const out = await p(audio, opts);
       let text = (out.text || '').trim();
