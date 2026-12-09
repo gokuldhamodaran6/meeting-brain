@@ -66,7 +66,8 @@ test('recall context for today includes live lines and saved meetings', () => {
   const now = Date.now();
   const r = parseRecall('what happened today');
   const ctx = buildContext(r, { currentLines: [{ who: 'Them', text: 'ship on Friday' }], currentId: 'x', digests: [], sessions: [
-    { id: 'a', title: 'Standup', startedAt: new Date(now - 3600e3).toISOString(), notes: { summary: 'Standup went fine', decisions: ['use Postgres'], actionItems: [{ who: 'Ana', what: 'send deck' }] }, lines: [] },
+    { id: 'a', title: 'Standup', startedAt: (() => { const d = new Date(now); d.setHours(0, 0, 1, 0); return d.toISOString(); })(), // earlier today, whatever the clock says
+      notes: { summary: 'Standup went fine', decisions: ['use Postgres'], actionItems: [{ who: 'Ana', what: 'send deck' }] }, lines: [] },
     { id: 'b', title: 'Old', startedAt: new Date(now - 9 * 86400e3).toISOString(), notes: { summary: 'OLD' }, lines: [] }] });
   assert.ok(ctx.includes('ship on Friday') && ctx.includes('use Postgres') && ctx.includes('Ana: send deck') && !ctx.includes('OLD'));
 });

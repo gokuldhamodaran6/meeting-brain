@@ -200,6 +200,7 @@
   <div id="acCodeRow" class="row hidden"><input id="acCode" inputmode="numeric" placeholder="6-digit code" style="flex:1"><button class="btn pri" id="acVerify">Sign in</button></div>
   <button class="btn hidden" id="acOut">Sign out and switch account</button>
   <h3 style="margin:18px 0 4px;font-size:15px">Updates</h3>
+  <label class="row" style="gap:8px;margin:2px 0 6px"><input type="checkbox" id="noiseRed"><span>Reduce background noise <small class="muted">Fans, hum, keyboards and room noise are filtered before transcription and when deciding who is speaking. Turn off only if speech sounds clipped.</small></span></label>
   <label class="row" style="gap:8px;margin:2px 0 6px"><input type="checkbox" id="autoUpd"><span>Update automatically <small class="muted">New versions install by themselves when you are not in a meeting, then the app restarts on the new version.</small></span></label>
   <p id="acUpd" class="muted"></p>
   <div class="row"><button class="btn" id="acCheck">Check for updates</button><button class="btn pri hidden" id="acInstall">Update now</button><button class="btn hidden" id="acManual">Download manually</button></div>
@@ -231,6 +232,7 @@
     <button type="button" class="modeOpt" data-room="0" role="radio"><b>Online call</b><small>Zoom, Meet, Teams. I hear you and them separately, and tell the other people apart.</small></button>
     <button type="button" class="modeOpt" data-room="1" role="radio"><b>In a room</b><small>Everyone shares this computer's microphone. Put it in the middle of the table. I split Speaker 1, 2, 3 by voice.</small></button>
   </div>
+  <div id="roomN" class="hidden" style="margin:-4px 0 14px"><label class="fl">How many people will speak? (optional, helps with big meetings)</label><input id="roomCount" type="number" min="2" max="40" placeholder="e.g. 12" style="width:140px"></div>
   <input type="checkbox" id="roomChk" class="hidden" tabindex="-1" aria-hidden="true">
   <div class="row" style="justify-content:flex-end"><button class="btn" id="consentNo">Cancel</button><button class="btn pri" id="consentGo" disabled>Start transcribing</button></div>
 </div></div>
@@ -245,5 +247,5 @@
   <label class="fl">How you like to come across</label><textarea id="ob5" rows="2" placeholder="Calm, structured, practical. Simple words with a few polished ones."></textarea>
   <div class="row" style="justify-content:flex-end;margin-top:18px"><button class="btn" id="obLater">Later</button><button class="btn pri" id="obSave">Build my brain</button></div>
 </div></div>
-<script src="vad.js"></script><script src="follow.js"></script><script src="assembler.js"></script><script src="audio.js"></script><script src="app.js"></script>
+<script src="dsp.js"></script><script src="vad.js"></script><script src="follow.js"></script><script src="assembler.js"></script><script src="audio.js"></script><script src="app.js"></script>
 </body></html>

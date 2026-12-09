@@ -82,11 +82,11 @@ function relabel(labels) { // move earlier lines to the person the clustering no
   for (const l of lines) { if (l.stream !== 'sys' || l.seg == null || l.userSet) continue; const nl = labels[l.seg]; if (nl != null && nl !== l.spk) { l.spk = nl; changed = true; } }
   if (changed) renderAll();
 }
-async function onSegment(label, audio) {
+async function onSegment(label, audio, meta) {
   const stream = label === 'Them' ? 'sys' : 'mic';
   pendingStt++; if (running) status(`Listening… ${pendingStt > 1 ? pendingStt + ' phrases being transcribed' : ''}`, false, true);
   try {
-    const r = await mb.call('stt:transcribe', { audio, model: S.whisper, embed: stream === 'sys', instant: S.instantTranslate !== false && S.target === 'English' });
+    const r = await mb.call('stt:transcribe', { audio, model: S.whisper, embed: stream === 'sys', snrDb: meta && meta.snrDb, instant: S.instantTranslate !== false && S.target === 'English' });
     if (r.names) { let ch = false; for (const k in r.names) if (spkNames[k] !== r.names[k]) { spkNames[k] = r.names[k]; ch = true; } if (ch) renderAll(); }
     if (r.count && r.count !== spkCount) { const was = spkCount; spkCount = r.count; if (was < 2 && spkCount >= 2) renderAll(); if (spkCount > was && was >= 1 && !(r.names && r.names[spkCount - 1])) status('A new voice joined. Click their name in the transcript to tell me who it is.', false, true); }
     if (r.labels && stream === 'sys') relabel(r.labels); // clustering refines earlier lines as it hears more of each voice
@@ -241,7 +241,7 @@ document.addEventListener('click', async (e) => {
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape') { $('#pop').classList.add('hidden'); $('#settings').classList.add('hidden'); } });
 
 // ---------- session control ----------
-const setModeUI = (room) => { $('#roomChk').checked = !!room; document.querySelectorAll('.modeOpt').forEach((b) => b.setAttribute('aria-checked', String((b.dataset.room === '1') === !!room))); };
+const setModeUI = (room) => { $('#roomChk').checked = !!room; $('#roomN').classList.toggle('hidden', !room); document.querySelectorAll('.modeOpt').forEach((b) => b.setAttribute('aria-checked', String((b.dataset.room === '1') === !!room))); };
 document.querySelectorAll('.modeOpt').forEach((b) => { b.onclick = () => setModeUI(b.dataset.room === '1'); });
 const openConsent = () => { setModeUI(!!S.roomMode); $('#consentChk').checked = false; $('#consentGo').disabled = true; $('#consent').classList.remove('hidden'); };
 let pickSel = '';
@@ -313,10 +313,10 @@ async function start(resume) {
     status('Opening microphone and system audio…', false, true);
     const mic = await openMic(); let sys = null;
     if (!roomMode) { try { sys = await openSystemAudio(); } catch (e) { status('Their side is not available (' + e.message + '). Transcribing your microphone only.', true); } }
-    captures = []; soloChecked = false; if (!resume) { spkCount = 0; spkNames = (await mb.call('speaker:reset')) || {}; } newAssembler();
-    if (sys) { const c = new Capture('Them', sys, onSegment); await c.start(); captures.push(c); }
+    captures = []; soloChecked = false; if (!resume) { spkCount = 0; spkNames = (await mb.call('speaker:reset')) || {}; } const want = roomMode ? Math.max(0, Math.min(40, parseInt($('#roomCount').value, 10) || 0)) : 0; mb.call('speaker:expected', { n: want }).catch(() => {}); newAssembler();
+    if (sys) { const c = new Capture('Them', sys, onSegment, null, { denoise: S.denoise !== false }); await c.start(); captures.push(c); }
     // Room meeting: the one microphone hears everyone, so it is treated like the "other side" and split into voices.
-    const m = new Capture(roomMode ? 'Them' : 'You', mic, onSegment); await m.start(); captures.push(m);
+    const m = new Capture(roomMode ? 'Them' : 'You', mic, onSegment, null, { denoise: S.denoise !== false }); await m.start(); captures.push(m);
     if (!(resume && session)) session = { id: 's' + Date.now(), title: (brief && (brief.name || (brief.generated && brief.generated.title))) || 'Meeting ' + new Date().toLocaleString(), startedAt: new Date().toISOString(), lines: [], briefId: brief && brief.id };
     if (!(resume && session)) { lines = []; seq = 0; interview = false; $('#interviewBanner').classList.add('hidden'); } renderAll(); $('#lastBar').classList.add('hidden'); shown = null; view('live'); paused = false; $('#endBtn').classList.add('hidden');
     running = true; setLive(true); showMode(); if (S.autoCompact !== false) setCompact(true); status(sttReady ? 'Listening…' : 'Loading the speech model (first run downloads it once)…', false, true);
@@ -810,11 +810,12 @@ $('#cdxNode').onclick = () => mb.call('setup:openNode');
 
 // ---------- automatic updates: install when idle, restart, then say what version you are on ----------
 setInterval(async () => { try { showUpd(await mb.call('update:state')); } catch {} }, 120000);
+$('#noiseRed').onchange = (e) => saveSetting({ denoise: e.target.checked });
 $('#autoUpd').onchange = (e) => { saveSetting({ autoUpdate: e.target.checked }); if (e.target.checked) mb.call('update:state').then(showUpd).catch(() => {}); };
 (async () => {
   await new Promise((r) => setTimeout(r, 2500));
   try {
-    $('#autoUpd').checked = S.autoUpdate !== false; const info = INFO.version ? INFO : await mb.call('app:info');
+    $('#autoUpd').checked = S.autoUpdate !== false; $('#noiseRed').checked = S.denoise !== false; const info = INFO.version ? INFO : await mb.call('app:info');
     if (info.version && S.lastVersion && S.lastVersion !== info.version) { const b = $('#updBanner'); $('#updTxt').textContent = 'Meeting Brain updated to version ' + info.version + '. You are on the newest version.'; $('#updGo').classList.add('hidden'); $('#updLater').classList.add('hidden'); b.classList.remove('hidden'); setTimeout(() => $('#updBanner').classList.add('hidden'), 12000); }
     if (info.version && S.lastVersion !== info.version) saveSetting({ lastVersion: info.version });
   } catch {}

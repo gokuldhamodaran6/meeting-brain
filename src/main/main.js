@@ -202,11 +202,12 @@ h('settings:get', () => store.getSettings());
 h('settings:set', (p) => { const s = store.setSettings(p); if ('pinOnTop' in p || 'opacity' in p) applyPin(s); return s; });
 
 h('stt:load', ({ model }) => { startStt(); stt.postMessage({ type: 'load', model }); return true; });
+h('speaker:expected', ({ n }) => { book.setExpected(n || 0); return true; });
 h('speaker:reset', () => { book.reset(store.getVoices()); return book.names(); });
 h('speaker:name', ({ idx, name }) => { const v = book.setName(idx, name); if (v) store.saveVoice(v); return book.names(); });
 h('speaker:voices', () => store.getVoices().map((v) => ({ name: v.name, n: v.n })));
 h('speaker:forget', ({ name }) => { store.deleteVoice(name); return true; });
-h('stt:transcribe', async ({ audio, model, language, embed, instant }) => {
+h('stt:transcribe', async ({ audio, model, language, embed, instant, snrDb }) => {
   startStt();
   const id = sttSeq++;
   const stt1 = new Promise((resolve) => { pending.set(id, { resolve }); stt.postMessage({ type: 'transcribe', id, audio, model, language, embed: false, instant: !!instant }); setTimeout(() => { if (pending.has(id)) { pending.delete(id); resolve({ text: '', error: 'timeout' }); } }, 60000); });
@@ -214,7 +215,7 @@ h('stt:transcribe', async ({ audio, model, language, embed, instant }) => {
   const [t, embedding] = await Promise.all([stt1, wantVoice ? embedAudio(audio) : Promise.resolve(null)]); // text and voice at the same time
   if (t.error && !t.text) throw new Error(t.error);
   let speaker = null, seg = null, labels = null;
-  if (embed && t.text) { speaker = book.assign(embedding, audio.length / 16000); seg = book.seg(); labels = book.labels; }
+  if (embed && t.text) { speaker = book.assign(embedding, audio.length / 16000, snrDb); seg = book.seg(); labels = book.labels; }
   return { text: t.text, english: t.english || '', speaker, seg, labels, count: book.count, names: book.names() };
 });
 

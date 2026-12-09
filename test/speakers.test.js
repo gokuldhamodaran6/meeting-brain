@@ -24,3 +24,15 @@ test('a named voice is remembered and recognised next meeting', () => {
 });
 test('naming nothing returns null', () => { const b = new SpeakerBook(); assert.equal(b.setName(0, '  '), null); });
 test('a missing embedding never throws', () => { const b = new SpeakerBook(); assert.doesNotThrow(() => { b.assign(null, 3); b.assign(undefined, 1); }); });
+test('boardroom: 12 and 16 people in a noisy room', () => {
+  for (const [sp, floor] of [[12, 0.93], [16, 0.9]]) { let tot = 0; for (let seed = 1; seed <= 6; seed++) tot += run({ seed, speakers: sp, dim: 96, common: 0.82, personal: 0.42, noise: 0.5 }, 220).accuracy; assert.ok(tot / 6 > floor, `${sp} people: ${(tot / 6).toFixed(3)}`); }
+});
+test('a two-hour meeting stays fast and accurate', () => {
+  const w = world({ seed: 2, speakers: 12, dim: 512, noise: 0.5 }), m = w.meeting(1500, 0.45), b = new SpeakerBook(); let worst = 0;
+  m.forEach((c, i) => { const t = process.hrtime.bigint(); b.assign(c.emb, c.sec); if (i > 1000) worst = Math.max(worst, Number(process.hrtime.bigint() - t) / 1e6); });
+  assert.ok(worst < 120, 'worst ms ' + worst.toFixed(0)); assert.ok(score(m.map((c) => c.truth), b.labels).accuracy > 0.93);
+});
+test('a head-count from the user is respected and a noisy clip does not make a person', () => {
+  const w = world({ seed: 3, speakers: 6, dim: 96 }), m = w.meeting(120), b = new SpeakerBook({ expected: 6 }); m.forEach((c) => b.assign(c.emb, c.sec)); assert.ok(b.count <= 6);
+  const n = b.count; b.assign(w.clip(1, 0.2), 4, -3); assert.equal(b.count, n);
+});

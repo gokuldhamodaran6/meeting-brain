@@ -11,14 +11,15 @@ const dot = (a, b) => { let s = 0; for (let i = 0; i < a.length; i++) s += a[i] 
 const cos = (a, b) => dot(norm(a), norm(b));
 
 class SpeakerBook {
-  constructor({ threshold = 0.15, rawThreshold = 0.82, centerFrom = 8, pinMatch = 0.8, minCluster = 3, max = 12, minSeconds = 1.3 } = {}) { Object.assign(this, { threshold, rawThreshold, centerFrom, pinMatch, minCluster, max, minSeconds }); this.reset(); }
+  constructor({ threshold = 0.15, rawThreshold = 0.82, centerFrom = 8, pinMatch = 0.8, minCluster = 3, max = 40, expected = 0, minSeconds = 1.3, minSnr = 1.5, cap = 450 } = {}) { Object.assign(this, { threshold, rawThreshold, centerFrom, pinMatch, minCluster, max, expected, minSeconds, minSnr, cap }); this.reset(); }
   /** Start a meeting with voices already named in earlier meetings. voices: [{name, centroid:number[], n}] */
   reset(voices = []) {
     this.pins = (voices || []).filter((v) => v && v.name && v.centroid && v.centroid.length).map((v) => ({ name: v.name, centroid: norm(v.centroid), n: Math.max(3, v.n || 3), label: null }));
-    this.nodes = []; this.R = []; this.labels = []; this.next = 0; this.cent = {}; this._names = {};
+    this.nodes = []; this.R = []; this.labels = []; this.next = 0; this.frozen = {}; this.cent = {}; this._names = {};
   }
   get spk() { return Object.keys(this.cent).map(Number); } // kept for callers that only need the count
   get count() { return Object.keys(this.cent).length; }
+  setExpected(n) { this.expected = Math.max(0, Math.min(40, n | 0)); if (this.nodes.length) this._recluster(); }
   names() { return { ...this._names }; }
   seg() { return this.nodes.length - 1; }
   /** Name a speaker (a label number). Returns the voiceprint to remember, or null. */
@@ -29,15 +30,28 @@ class SpeakerBook {
     return { name: nm, centroid: Array.from(c.centroid), n: c.n };
   }
   /** emb: embedding or null; seconds: clip length. Returns the person's label (0-based) or null when unknown. */
-  assign(emb, seconds) {
-    const ok = !!emb && seconds >= this.minSeconds, e = emb ? norm(emb) : null;
+  assign(emb, seconds, snrDb) { // a clip drowned in noise is labelled but never shapes who a voice is
+    const ok = !!emb && seconds >= this.minSeconds && (snrDb == null || snrDb >= this.minSnr),  e = emb ? norm(emb) : null;
     const g = this.nodes.length, row = new Float32Array(g + 1);
     if (e) for (let j = 0; j < g; j++) if (this.nodes[j].e) row[j] = dot(e, this.nodes[j].e);
-    this.nodes.push({ e, ok }); this.R.push(row);
-    this._recluster();
+    this.nodes.push({ e, ok, sec: seconds || 0, fl: null }); this.R.push(row);
+    this._recluster(); this._freeze();
     return this.labels[g] == null ? null : this.labels[g];
   }
   _d(i, j) { return i === j ? 1 : i > j ? this.R[i][j] : this.R[j][i]; }
+  // A long meeting must not get slower: once there are many clips, each person keeps a handful of their best and latest ones
+  // for clustering and the rest are locked to that person (their voice still counts toward the person's saved voiceprint).
+  _freeze() {
+    const N = this.nodes, active = []; N.forEach((n, i) => { if (n.ok && n.fl == null) active.push(i); });
+    if (active.length <= this.cap) return;
+    const by = {}; active.forEach((i) => { const l = this.labels[i]; if (l != null) (by[l] = by[l] || []).push(i); });
+    const per = Math.max(10, Math.floor((this.cap * 0.6) / Math.max(1, Object.keys(by).length)));
+    for (const l of Object.keys(by)) { const ids = by[l]; if (ids.length <= per) continue;
+      const keep = new Set(ids.slice(-Math.ceil(per / 2))); ids.slice().sort((a, b) => N[b].sec - N[a].sec).slice(0, Math.floor(per / 2)).forEach((i) => keep.add(i));
+      const d = N[ids[0]].e.length, fz = this.frozen[l] || (this.frozen[l] = { s: new Float32Array(d), n: 0 });
+      for (const i of ids) { if (keep.has(i)) continue; const e = N[i].e; for (let k = 0; k < d; k++) fz.s[k] += e[k]; fz.n++; N[i].fl = Number(l); N[i].e = null; this.R[i] = null; }
+    }
+  }
   _agglomerate(S, n, T) {
     const alive = new Uint8Array(n).fill(1), size = new Array(n).fill(1), mem = Array.from({ length: n }, (_, i) => [i]); let live = n;
     const best = new Int32Array(n).fill(-1);
@@ -50,15 +64,16 @@ class SpeakerBook {
     };
     while (live > 1) {
       let bi = -1, bs = -2; for (let i = 0; i < n; i++) if (alive[i] && best[i] >= 0 && S[i][best[i]] > bs) { bs = S[i][best[i]]; bi = i; }
-      if (bi < 0 || (bs < T && live <= this.max)) break; merge(bi, best[bi]);
+      if (bi < 0) break; if (bs < T && live <= this.max && !(this.expected && live > this.expected)) break; merge(bi, best[bi]); // a head-count told by the user is a hard ceiling
     }
     // a cluster of only one or two clips is more likely noise than a new person: fold it into its nearest cluster until it grows
     for (;;) { let sm = -1; for (let i = 0; i < n; i++) if (alive[i] && size[i] < this.minCluster && live > 1) { sm = i; break; } if (sm < 0) break; const t = best[sm] >= 0 && alive[best[sm]] ? best[sm] : (rescan(sm), best[sm]); if (t < 0) break; merge(t, sm); }
     const out = []; for (let i = 0; i < n; i++) if (alive[i]) out.push(mem[i]); return out;
   }
   _recluster() {
-    const N = this.nodes, idx = []; N.forEach((n, i) => { if (n.ok) idx.push(i); });
+    const N = this.nodes, idx = []; N.forEach((n, i) => { if (n.ok && n.fl == null) idx.push(i); });
     const n = idx.length; const out = new Array(N.length).fill(null);
+    N.forEach((nd, i) => { if (nd.fl != null) out[i] = nd.fl; });
     if (!n) { this.labels = out; this.cent = {}; this._names = {}; return; }
     const d = N[idx[0]].e.length, centered = n >= this.centerFrom;
     // the room's shared "sound" (microphone, codec, room) is removed before comparing voices. With weights w the removed vector is
@@ -88,7 +103,7 @@ class SpeakerBook {
     let prev = null; for (let i = 0; i < N.length; i++) { if (out[i] == null) out[i] = prev; else prev = out[i]; }
     this.labels = out;
     // raw centroids (what is remembered between meetings)
-    const cent = {}; clusters.forEach((c, ci) => { const s = new Float32Array(d); c.forEach((g) => { const e = N[g].e; for (let k = 0; k < d; k++) s[k] += e[k]; }); cent[lab[ci]] = { centroid: norm(s), n: c.length }; });
+    const cent = {}; clusters.forEach((c, ci) => { const s = new Float32Array(d); c.forEach((g) => { const e = N[g].e; for (let k = 0; k < d; k++) s[k] += e[k]; }); const fz = this.frozen[lab[ci]]; if (fz) for (let k = 0; k < d; k++) s[k] += fz.s[k]; cent[lab[ci]] = { centroid: norm(s), n: c.length + (fz ? fz.n : 0) }; });
     this.cent = cent; this._pinNames();
   }
   _pinNames() {
