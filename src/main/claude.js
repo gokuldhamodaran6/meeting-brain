@@ -64,6 +64,11 @@ function parseLine(line) {
  * opts: { model, system, tools, onDelta, signal, timeoutMs }
  */
 function run(prompt, opts = {}) {
+  const t0 = Date.now(), prov0 = require('./providers').mode();
+  const done = (ok) => require('./audit').log({ kind: 'ai', provider: prov0, model: opts.model || '', chars: String(prompt).length + String(opts.system || '').length, ms: Date.now() - t0, ok, purpose: opts.purpose || '' });
+  return run0(prompt, opts).then((r) => { done(true); return r; }, (e) => { done(false); throw e; });
+}
+function run0(prompt, opts = {}) {
   const prov = require('./providers');
   const m = prov.mode();
   if (m === 'openai') return require('./openai').run(prompt, opts, prov.openaiCfg());

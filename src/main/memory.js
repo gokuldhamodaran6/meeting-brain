@@ -40,7 +40,7 @@ function search(index, query, k = 4) {
 function sessionSources(sessions) {
   return sessions.map((s) => ({
     name: `Meeting "${s.title || 'Meeting'}" ${String(s.startedAt || '').slice(0, 10)}`,
-    text: [s.notes && s.notes.summary, ...(((s.notes || {}).decisions) || []), ...(((s.notes || {}).actionItems) || []).map((a) => `${a.who}: ${a.what}`),
+    text: [s.notes && s.notes.summary, s.kw && `Topics: ${s.kw}`, ...(((s.notes || {}).decisions) || []), ...(((s.notes || {}).actionItems) || []).map((a) => `${a.who}: ${a.what}`),
       (s.lines || []).map((l) => `${l.who}: ${l.text}`).join('\n')].filter(Boolean).join('\n\n'),
   }));
 }

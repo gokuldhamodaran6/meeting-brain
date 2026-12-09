@@ -1,15 +1,18 @@
 // Local storage: settings, knowledge (resume/docs/links), and past sessions. All on this computer.
 const fs = require('fs');
 const path = require('path');
+const archive = require('./archive');
+const { EntityBook } = require('./entities');
 
 let ROOT = null;
-function init(dir) { ROOT = dir; fs.mkdirSync(path.join(ROOT, 'sessions'), { recursive: true }); }
+let hot = null, book = null, bookTimer = null;
+function init(dir) { ROOT = dir; fs.mkdirSync(path.join(ROOT, 'sessions'), { recursive: true }); archive.init(dir); hot = null; book = null; }
 const f = (n) => path.join(ROOT, n);
 function readJson(n, d) { try { return JSON.parse(fs.readFileSync(f(n), 'utf8')); } catch { return d; } }
 function writeJson(n, v) { fs.writeFileSync(f(n) + '.tmp', JSON.stringify(v, null, 1)); fs.renameSync(f(n) + '.tmp', f(n)); }
 
 const DEFAULTS = {
-  keepTranscripts: false,
+  keepTranscripts: true, encryptArchive: false, retentionDays: 0,
   autoUpdate: true,
   denoise: true,
   whisperAuto: '',
@@ -18,8 +21,10 @@ const DEFAULTS = {
   autoAnswer: true, useMemory: true, allowWeb: true, pinOnTop: true, opacity: 1, aboutMe: '', myVoice: '', replyStyle: 'natural', length: 'standard', transcribeOnly: false, activeBrief: '', textSize: 19,
   showOriginal: true, autoCompact: true, compactBounds: null, telemetry: true, instantTranslate: true, deviceId: '',
 };
-const getSettings = () => ({ ...DEFAULTS, ...readJson('settings.json', {}) });
-function setSettings(p) { const s = { ...getSettings(), ...p }; writeJson('settings.json', s); return s; }
+const policy = require('./policy');
+// Company policy always wins: those settings cannot be changed from inside the app.
+const getSettings = () => ({ ...DEFAULTS, ...readJson('settings.json', {}), ...policy.overrides() });
+function setSettings(p) { const lock = policy.lockedKeys(); const q = {}; for (const k of Object.keys(p)) if (!lock.includes(k)) q[k] = p[k]; const s = { ...DEFAULTS, ...readJson('settings.json', {}), ...q }; writeJson('settings.json', s); return { ...s, ...policy.overrides() }; }
 
 // ---- knowledge ----
 const getDocs = () => readJson('knowledge.json', []);
@@ -44,16 +49,45 @@ function saveBrief(b) { const all = getBriefs().filter((x) => x.id !== b.id); al
 function deleteBrief(id) { writeJson('briefs.json', getBriefs().filter((b) => b.id !== id)); }
 
 // ---- sessions ----
-function saveSession(s) { writeJson(path.join('sessions', `${s.id}.json`), s); }
-function listSessions() {
-  return fs.readdirSync(f('sessions')).filter((x) => x.endsWith('.json')).map((x) => {
-    const s = readJson(path.join('sessions', x), null); if (!s) return null;
-    return { id: s.id, title: s.title || 'Meeting', startedAt: s.startedAt, lines: (s.lines || []).length || s.lineCount || 0, summary: (s.notes && s.notes.summary) || '', keyPoints: (s.notes && s.notes.keyPoints) || [], decisions: (s.notes && s.notes.decisions) || [], actionItems: (s.notes && s.notes.actionItems) || [], openQuestions: (s.notes && s.notes.openQuestions) || [], people: s.people || [], compacted: !!s.compacted, ended: !!s.ended };
-  }).filter(Boolean).sort((a, b) => (a.startedAt < b.startedAt ? 1 : -1));
+// Recent meetings are one JSON file each and are kept in memory after the first read (the file stays the source of truth).
+// Older meetings live in compressed packs (archive.js); they still show up everywhere, and open on demand with the full transcript.
+const sid = (id) => String(id).replace(/[^\w-]/g, '');
+function loadHot() {
+  if (hot) return hot; hot = new Map();
+  for (const x of fs.readdirSync(f('sessions'))) { if (!x.endsWith('.json')) continue; const s = readJson(path.join('sessions', x), null); if (s && s.id) hot.set(s.id, s); }
+  return hot;
 }
-const getSession = (id) => readJson(path.join('sessions', `${String(id).replace(/[^\w-]/g, '')}.json`), null);
-function deleteSession(id) { try { fs.unlinkSync(f(path.join('sessions', `${String(id).replace(/[^\w-]/g, '')}.json`))); } catch {} }
-function allSessions() { return listSessions().map((s) => getSession(s.id)).filter(Boolean); }
+function saveSession(s) {
+  writeJson(path.join('sessions', `${sid(s.id)}.json`), s); loadHot().set(s.id, s);
+  try { entityBook().addMeeting(s); clearTimeout(bookTimer); bookTimer = setTimeout(saveBook, 4000); if (bookTimer.unref) bookTimer.unref(); } catch {}
+}
+const summary = (s) => ({ id: s.id, title: s.title || 'Meeting', startedAt: s.startedAt, lines: (s.lines || []).length || s.lineCount || 0, summary: (s.notes && s.notes.summary) || '', keyPoints: (s.notes && s.notes.keyPoints) || [], decisions: (s.notes && s.notes.decisions) || [], actionItems: (s.notes && s.notes.actionItems) || [], openQuestions: (s.notes && s.notes.openQuestions) || [], people: s.people || [], compacted: !!s.compacted, ended: !!s.ended });
+function listSessions() {
+  const out = [...loadHot().values()].map(summary);
+  for (const a of archive.stubs()) if (!hot.has(a.id)) out.push({ ...summary({ ...a, lines: [], lineCount: a.lineCount, ended: true }), archived: true });
+  return out.sort((a, b) => (a.startedAt < b.startedAt ? 1 : -1));
+}
+const getSession = (id) => { const k = sid(id); return loadHot().get(k) || archive.get(k) || null; };
+function deleteSession(id) { const k = sid(id); try { fs.unlinkSync(f(path.join('sessions', `${k}.json`))); } catch {} loadHot().delete(k); try { archive.remove(k); } catch {} }
+/** Every meeting. Archived ones come back as light records (notes, people, keywords) with archived:true; use getSession(id) for the transcript. */
+function allSessions() { const h = [...loadHot().values()]; const a = archive.stubs().filter((x) => !hot.has(x.id)).map((x) => ({ ...x, lines: [], archived: true, ended: true })); return [...h, ...a]; }
+/** Move meetings out of the hot folder into the lossless archive. Returns how many moved. Originals are deleted only after the pack verified. */
+function archiveSessions(list, now) {
+  if (!list.length) return { packed: [], packs: 0 };
+  const r = archive.add(list, now);
+  for (const id of r.packed) { try { fs.unlinkSync(f(path.join('sessions', `${sid(id)}.json`))); } catch {} loadHot().delete(id); }
+  return r;
+}
+// who and what has come up before (people, companies, projects, terms): see entities.js
+function entityBook() {
+  if (book) return book;
+  try { book = new EntityBook(JSON.parse(crypt.open(fs.readFileSync(f('entities.json')), CK).toString('utf8'))); } catch { book = new EntityBook(); }
+  if (!book.size && (loadHot().size || archive.stubs().length)) { for (const s of loadHot().values()) book.addMeeting(s); for (const a of archive.stubs()) if (!book.done[a.id]) book.addMeeting({ ...a, lines: [] }); }
+  return book;
+}
+let CK = null, CON = false; const crypt = require('./crypt');
+function configureCrypt({ key, on }) { CK = key || null; CON = !!(on && key); archive.configure({ key: CK, encrypt: CON }); if (book) saveBook(); }
+function saveBook() { if (!book) return; try { const raw = Buffer.from(JSON.stringify(book.toJSON())); const out = CON ? crypt.seal(raw, CK) : raw; fs.writeFileSync(f('entities.json') + '.tmp', out); fs.renameSync(f('entities.json') + '.tmp', f('entities.json')); } catch {} }
 
 // ---- digests (compacted long-term memory) ----
 const getDigests = () => readJson('digests.json', []);
@@ -61,12 +95,12 @@ function putDigest(d) { const all = getDigests().filter((x) => x.id !== d.id); a
 function removeDigest(id) { writeJson('digests.json', getDigests().filter((x) => x.id !== id)); }
 function usage() {
   const size = (p) => { try { return fs.statSync(p).size; } catch { return 0; } };
-  let sess = 0, raw = 0; for (const x of fs.readdirSync(f('sessions'))) { const n = size(f(path.join('sessions', x))); sess += n; }
-  const all = allSessions(); raw = all.filter((s) => !s.compacted).length;
-  return { sessionsBytes: sess, knowledgeBytes: size(f('knowledge.json')), digestBytes: size(f('digests.json')), sessions: all.length, rawSessions: raw, compactedSessions: all.length - raw, digests: getDigests().length };
+  let sess = 0; for (const x of fs.readdirSync(f('sessions'))) sess += size(f(path.join('sessions', x)));
+  const hotN = loadHot().size, ar = archive.info();
+  return { sessionsBytes: sess, archiveBytes: ar.bytes, archivePacks: ar.packs, archivedMeetings: ar.meetings, knowledgeBytes: size(f('knowledge.json')), digestBytes: size(f('digests.json')), entityBytes: size(f('entities.json')), sessions: hotN + ar.meetings, rawSessions: hotN, compactedSessions: ar.meetings, digests: getDigests().length };
 }
 
 const getVoices = () => readJson('voices.json', []);
 function saveVoice(v) { const all = getVoices(); const i = all.findIndex((x) => x.name.toLowerCase() === v.name.toLowerCase()); if (i >= 0) { const o = all[i], n = Math.min(40, o.n + 1), w = 1 / n; const c = v.centroid.map((x, k) => o.centroid[k] * (1 - w) + x * w); const m = Math.sqrt(c.reduce((a, b) => a + b * b, 0)) || 1; all[i] = { name: o.name, centroid: c.map((x) => x / m), n }; } else all.push({ name: v.name, centroid: v.centroid, n: 1 }); writeJson('voices.json', all); return all.length; }
 function deleteVoice(name) { writeJson('voices.json', getVoices().filter((x) => x.name.toLowerCase() !== String(name).toLowerCase())); }
-module.exports = { getVoices, saveVoice, deleteVoice, getBriefs, getBrief, saveBrief, deleteBrief, getProfile, setProfile, addFact, getDigests, putDigest, removeDigest, usage, init, getSettings, setSettings, getDocs, addDoc, removeDoc, saveSession, listSessions, getSession, deleteSession, allSessions };
+module.exports = { configureCrypt, entityBook, saveBook, archiveSessions, getVoices, saveVoice, deleteVoice, getBriefs, getBrief, saveBrief, deleteBrief, getProfile, setProfile, addFact, getDigests, putDigest, removeDigest, usage, init, getSettings, setSettings, getDocs, addDoc, removeDoc, saveSession, listSessions, getSession, deleteSession, allSessions };

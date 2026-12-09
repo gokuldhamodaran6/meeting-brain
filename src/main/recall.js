@@ -44,8 +44,8 @@ function pick(r, { sessions, currentId, question }) {
 /** Build the context block for a recall question. */
 const STOP = new Set('what when did we the and for with that this about from have has were was our you your they them last ago back days day week month discuss discussed talk talked meeting call conversation tell me how who why any ever time'.split(' '));
 const words = (q) => String(q || '').toLowerCase().match(/[a-z0-9]{3,}/g)?.filter((w) => !STOP.has(w)) || [];
-function topicScore(s, ws) { if (!ws.length) return 0; const hay = `${s.title || ''} ${(s.notes && s.notes.summary) || ''} ${((s.notes && s.notes.keyPoints) || []).join(' ')} ${(s.lines || []).map((l) => l.fixed || l.text).join(' ')}`.toLowerCase(); return ws.reduce((n, w) => n + (hay.includes(w) ? 1 : 0), 0); }
-function buildContext(r, { currentLines, currentId, sessions, digests, question }, maxChars = 24000) {
+function topicScore(s, ws) { if (!ws.length) return 0; const hay = `${s.title || ''} ${(s.notes && s.notes.summary) || ''} ${((s.notes && s.notes.keyPoints) || []).join(' ')} ${(s.lines || []).map((l) => l.fixed || l.text).join(' ')} ${s.kw || ''} ${(s.people || []).join(' ')}`.toLowerCase(); return ws.reduce((n, w) => n + (hay.includes(w) ? 1 : 0), 0); }
+function buildContext(r, { currentLines, currentId, sessions, digests, question, hydrate }, maxChars = 24000) {
   const parts = [];
   const cur = (currentLines || []);
   if (r.scope === 'current') {
@@ -56,6 +56,7 @@ function buildContext(r, { currentLines, currentId, sessions, digests, question 
   let pool = sessions.filter((s) => s.id !== currentId && inRange(s)).sort((a, b) => (a.startedAt < b.startedAt ? 1 : -1));
   if (r.scope === 'range' || r.scope === 'search') { const scored = pool.map((x) => ({ x, sc: topicScore(x, ws) })); const hit = scored.filter((o) => o.sc > 0); if (hit.length) pool = hit.sort((a, b) => b.sc - a.sc || (a.x.startedAt < b.x.startedAt ? 1 : -1)).map((o) => o.x); else if (r.scope === 'search') pool = []; if (r.scope === 'search') pool = pool.slice(0, 5); }
   if (r.scope === 'last') pool = pool.slice(0, 1);
+  if (hydrate) pool = pool.map((x, i) => (x.archived && i < 8 ? hydrate(x.id) || x : x)); // open archived packs only for the few meetings that will be read
   const curInRange = cur.length && r.scope !== 'search' && (r.scope !== 'range' || (Date.now() >= r.from && Date.now() < r.to));
   if (curInRange) parts.push(`LIVE MEETING (in progress):\n${clip(cur.map(lineText).join('\n'), Math.floor(maxChars / 2))}`);
   const per = Math.max(2500, Math.floor(maxChars / Math.max(1, pool.length + 1)));

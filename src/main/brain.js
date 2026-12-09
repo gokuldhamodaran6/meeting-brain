@@ -42,7 +42,7 @@ function recentContext(lines, n = 14) {
 
 async function recall(r, { question, lines, sessionId, onDelta }) {
   const s = store.getSettings();
-  const ctx = buildContext(r, { currentLines: lines, currentId: sessionId, sessions: store.allSessions(), digests: store.getDigests(), question });
+  const ctx = buildContext(r, { currentLines: lines, currentId: sessionId, sessions: store.allSessions(), digests: store.getDigests(), question, hydrate: store.getSession });
   const text = await claude.run(`MEETING RECORDS (${r.label}):\n${ctx}\n\nQUESTION: ${question}`, { model: s.smartModel, system: P.recallSystem(s.target), onDelta, timeoutMs: 90000 });
   return { text: text.trim(), usedMemory: true, recall: r.label };
 }
@@ -169,12 +169,61 @@ async function buildProfile() {
   return store.setProfile({ card: String(j.card), hints: (j.hints || []).map(String).slice(0, 60) });
 }
 
-async function define(term, context) {
+// ---- click a word: understand the WHOLE thing it belongs to (full name, company, multi-word term), with memory ----
+const { spanAround, norm: enorm, clean: eclean } = require('./entities');
+const toks = (t) => String(t || '').split(/\s+/).filter(Boolean);
+const isCapTok = (w) => /^\p{Lu}/u.test(eclean(w));
+/** Join the line with the end of the line before and the start of the line after, so a name split across two captions is still one name. */
+function crossLine({ line, i, prev = [], next = [] }) {
+  const own = toks(line); let head = [], tail = [];
+  const pt = toks(prev[prev.length - 1] || ''), nt = toks(next[0] || '');
+  if (i === 0 && pt.length && isCapTok(own[0]) && isCapTok(pt[pt.length - 1])) head = [pt[pt.length - 1].replace(/[.,;:!?]+$/, '')];
+  if (i === own.length - 1 && nt.length && isCapTok(own[i]) && isCapTok(nt[0])) tail = [nt[0]];
+  const all = [...head, ...own.slice(0, own.length - 1), tail.length ? own[own.length - 1].replace(/[.,;:!?]+$/, '') : own[own.length - 1], ...tail];
+  return { text: all.join(' '), i: i + head.length, head: head.length, own: own.length };
+}
+/** Fast and local: which words the click really covers, and what was said about it in earlier meetings. */
+function defineLocal({ line, i, prev, next, terms, term, sid }) {
+  const book = store.entityBook(); const cx = crossLine({ line, i, prev, next });
+  let sp = term ? null : spanAround(cx.text, cx.i, book, terms);
+  const word = eclean(toks(line)[i] || term || '');
+  const phrase = term || (sp && sp.phrase) || word;
+  const hit = book.find(phrase) || (sp ? null : book.find(word));
+  const out = { phrase, word, from: sp ? Math.max(0, sp.from - cx.head) : i, to: sp ? Math.min(cx.own - 1, sp.to - cx.head) : i, source: sp ? sp.source : 'word', mem: [], likely: '' };
+  if (hit && hit.ambiguous) out.options = hit.candidates.map((c) => c.name);
+  else if (hit) {
+    if (hit.partOf && enorm(hit.partOf) !== enorm(phrase)) out.likely = hit.partOf;
+    out.count = hit.n; out.meetingsCount = hit.meetings.length; out.entity = hit.name; if (hit.meaning) out.knownMeaning = hit.meaning;
+    out.mem = hit.snips.filter((x) => x.sid !== sid).slice(-4).reverse().map((x) => ({ sid: x.sid, title: x.title, at: x.at, who: x.who, text: x.t }));
+  }
+  return out;
+}
+const DEF_PROMPT = (target) => `You explain what the user clicked on in a live meeting transcript, so they instantly sound informed.
+You get: the clicked word, the sentence, nearby lines, a LOCAL GUESS of the full term, and MEMORY from their earlier meetings.
+1) Decide the COMPLETE thing the click belongs to: the full person name, company, product, place, acronym or multi-word expression (a click on "Mark" before "Zuckerberg" means "Mark Zuckerberg"; a click on "phone" in "phone calls" means "phone calls" when the compound is what is meant). Fix likely speech-recognition spelling mistakes.
+2) Explain it in ${target}. Be accurate and specific, not generic. For a public person or company give well-known facts (role, what they are known for). For anything you cannot know (a private person, an internal project) say what the meeting itself shows and do not invent.
+3) Use MEMORY only when it clearly refers to the same thing.
+Return ONLY JSON: {"phrase":"<the complete term>","kind":"person|company|place|product|acronym|term|word|phrase","meaning":"<2 to 3 short plain sentences: what it is>","inContext":"<one short line: what it means in THIS sentence>","who":"<for a person or company: role or what they are known for, else empty>","memory":"<one short line when it came up before and what was said, only if MEMORY clearly matches, else empty>","parts":[{"text":"<a word inside the phrase worth explaining on its own>","meaning":"<max 14 words>"}],"alternatives":[{"phrase":"<another thing the click could mean>","meaning":"<max 14 words>"}],"sure":true}
+At most 3 parts and 2 alternatives, only when really useful. No markdown. Keep every field short.`;
+async function define(arg, ctx) {
   const s = store.getSettings();
-  const k = `${s.target}|${term.toLowerCase()}`;
-  if (defCache.has(k)) return defCache.get(k);
-  const text = (await claude.run(`Word or phrase: ${term}\nWhere it was said: ${context || '(unknown)'}`, { model: s.fastModel, system: P.defineSystem(s.target), timeoutMs: 40000 })).trim();
-  defCache.set(k, text); return text;
+  const a = typeof arg === 'string' ? { line: ctx || arg, i: Math.max(0, toks(ctx || '').findIndex((w) => enorm(eclean(w)) === enorm(arg))), term: arg } : arg;
+  const loc = defineLocal(a); const phrase = loc.phrase;
+  const ck = [s.target, enorm(phrase), enorm(a.line).slice(0, 160), loc.mem.length, loc.count || 0].join('|');
+  if (defCache.has(ck)) return { ...loc, ...defCache.get(ck), cached: true };
+  const around = [...(a.prev || []).slice(-3), `>>> ${a.line}`, ...(a.next || []).slice(0, 2)].join('\n');
+  const memo = [loc.mem.map((m) => `[${String(m.at).slice(0, 10)} "${m.title}"] ${m.who ? m.who + ': ' : ''}${m.text}`).join('\n'),
+    s.useMemory ? mem.search(getIndex(), phrase, 2).map((h) => `[${h.src}] ${h.text.slice(0, 300)}`).join('\n') : ''].filter(Boolean).join('\n');
+  const prompt = `CLICKED WORD: ${loc.word}\nLOCAL GUESS OF THE FULL TERM: ${loc.phrase}${loc.likely ? ` (this name also matches "${loc.likely}" from earlier meetings)` : ''}${loc.options ? ` (several people share this word: ${loc.options.join(', ')})` : ''}\n\nTRANSCRIPT AROUND IT:\n${around}\n\nMEMORY:\n${memo || '(nothing earlier about this)'}`;
+  const raw = await claude.run(prompt, { model: s.fastModel, system: DEF_PROMPT(s.target), tools: [], timeoutMs: 40000 });
+  const j = claude.extractJson(raw);
+  const res = j && (j.meaning || j.phrase) ? {
+    phrase: String(j.phrase || phrase).slice(0, 120), kind: String(j.kind || 'term'), meaning: String(j.meaning || '').slice(0, 500), inContext: String(j.inContext || '').slice(0, 240), who: String(j.who || '').slice(0, 240), memory: String(j.memory || '').slice(0, 300),
+    parts: (Array.isArray(j.parts) ? j.parts : []).filter((x) => x && x.text && x.meaning).slice(0, 3).map((x) => ({ text: String(x.text), meaning: String(x.meaning).slice(0, 140) })),
+    alternatives: (Array.isArray(j.alternatives) ? j.alternatives : []).filter((x) => x && x.phrase && x.meaning).slice(0, 2).map((x) => ({ phrase: String(x.phrase), meaning: String(x.meaning).slice(0, 140) })), sure: j.sure !== false,
+  } : { phrase, kind: 'term', meaning: String(raw).trim().slice(0, 500), parts: [], alternatives: [], sure: true };
+  defCache.set(ck, res); if (defCache.size > 300) defCache.delete(defCache.keys().next().value);
+  return { ...loc, ...res };
 }
 
 async function notes(lines) {
@@ -200,4 +249,4 @@ async function practice({ mode, role, question, answerText, history, onDelta }) 
     { model: s.smartModel, system: P.practiceSystem(), onDelta })).trim();
 }
 
-module.exports = { ask, find, prepareBrief, briefDeclaresInterview, parseReply, buildProfile, summarize, analyze, answer, define, notes, practice, getIndex };
+module.exports = { ask, find, prepareBrief, briefDeclaresInterview, parseReply, buildProfile, summarize, analyze, answer, define, defineLocal, crossLine, notes, practice, getIndex };

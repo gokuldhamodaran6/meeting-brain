@@ -1,30 +1,21 @@
-// Long-term memory that stays small. Tiers (ages are configurable):
-//   raw transcript  --30 days-->  notes only (summary, decisions, actions, words)
-//   notes           --180 days--> monthly digest
-//   monthly digests --730 days--> yearly digest
-// Every step keeps the facts that matter (decisions, people, actions, numbers, new words) and drops the bulk.
+// Long-term memory that stays small and never forgets. Nothing is deleted; things only move to cheaper storage.
+//   day-to-day meetings   (under 30 days)   full transcript, instant
+//   month packs           (30 days - 1 year) every transcript line, brotli-compressed, one file per month
+//   year packs            (over 1 year)      the same, one file per year, smaller still
+// Notes, people, names and keywords of every meeting stay in a small always-loaded index, so recall is instant and
+// the full transcript is opened only when it is needed. Monthly and yearly digests are added on top as quick overviews.
 const DAY = 86400000;
-const DEFAULTS = { rawDays: 30, notesDays: 180, monthsDays: 730 };
+const DEFAULTS = { hotDays: 30, yearDays: 365, digestMinMeetings: 2 };
 const monthKey = (iso) => String(iso).slice(0, 7);
-const yearKey = (k) => String(k).slice(0, 4);
 
-// Pure planning: decides what to do, no side effects (unit-testable).
-function plan(sessions, digests, now = Date.now(), cfg = {}) {
-  const c = { ...DEFAULTS, ...cfg };
-  const age = (iso) => (now - Date.parse(iso)) / DAY;
-  const dropRaw = [], needNotes = [];
+/** Pure planning (unit-testable): which hot meetings are old enough to move, which of those need notes first. */
+function plan(sessions, now = Date.now(), cfg = {}) {
+  const c = { ...DEFAULTS, ...cfg }; const move = [], needNotes = [];
   for (const s of sessions) {
-    if (age(s.startedAt) < c.rawDays || s.compacted) continue;
-    if (!s.notes && (s.lines || []).length >= 2) needNotes.push(s.id); // write notes first, then drop
-    dropRaw.push(s.id);
+    if (s.archived || (now - Date.parse(s.startedAt)) / DAY < c.hotDays) continue;
+    move.push(s.id); if (!s.notes && (s.lines || []).length >= 2) needNotes.push(s.id);
   }
-  const byMonth = {};
-  for (const s of sessions) if (s.compacted && age(s.startedAt) >= c.notesDays) (byMonth[monthKey(s.startedAt)] ||= []).push(s.id);
-  const monthly = Object.entries(byMonth).map(([key, ids]) => ({ key, ids }));
-  const byYear = {};
-  for (const d of digests) if (d.level === 'month' && age(d.key + '-15') >= c.monthsDays) (byYear[yearKey(d.key)] ||= []).push(d.id);
-  const yearly = Object.entries(byYear).map(([key, ids]) => ({ key, ids }));
-  return { dropRaw, needNotes, monthly, yearly };
+  return { move, needNotes };
 }
 
 const sessionDigestText = (s) => [`Meeting "${s.title}" ${String(s.startedAt).slice(0, 10)}`, s.notes && s.notes.summary,
@@ -32,38 +23,51 @@ const sessionDigestText = (s) => [`Meeting "${s.title}" ${String(s.startedAt).sl
   ...((s.notes && s.notes.newWords) || []).map((w) => `Word: ${w.term} = ${w.meaning}`)].filter(Boolean).join('\n');
 
 /**
- * Execute the plan. deps: { store, makeNotes(lines), summarize(prompt) }  (injected so it can be tested without Claude)
- * Returns { droppedRaw, monthly, yearly }.
+ * deps: { store, makeNotes(lines), summarize(prompt) } (injected so it can be tested without an AI).
+ * Returns { moved, packs, yearsRolled, digests, errors }.
  */
 async function run(deps, now = Date.now(), cfg = {}) {
-  const { store } = deps;
-  const out = { droppedRaw: 0, monthly: 0, yearly: 0, errors: [] };
-  const sessions = store.allSessions(); const p = plan(sessions, store.getDigests(), now, cfg);
-  for (const id of p.dropRaw) {
+  const { store } = deps, c = { ...DEFAULTS, ...cfg };
+  const out = { moved: 0, packs: 0, yearsRolled: [], digests: 0, errors: [] };
+  if (c.retentionDays > 0) { // company policy: delete meetings older than the retention period, everywhere (recent files and archive)
+    const cut = now - c.retentionDays * DAY; let n = 0;
+    for (const s of store.allSessions()) if (Date.parse(s.startedAt) < cut) { store.deleteSession(s.id); n++; }
+    for (const d of store.getDigests()) if (Date.parse(String(d.key).length === 4 ? d.key + '-12-31' : d.key + '-28') < cut) store.removeDigest(d.id);
+    out.expired = n;
+  }
+  const p = plan(store.allSessions(), now, c); const group = [];
+  for (const id of p.move) {
     const s = store.getSession(id); if (!s) continue;
-    try {
-      if (p.needNotes.includes(id)) { s.notes = await deps.makeNotes(s.lines); }
-      s.lines = []; s.compacted = true; s.compactedAt = new Date(now).toISOString(); store.saveSession(s); out.droppedRaw++;
-    } catch (e) { out.errors.push(`${id}: ${e.message}`); }
+    if (p.needNotes.includes(id) && deps.makeNotes) { try { s.notes = await deps.makeNotes(s.lines); store.saveSession(s); } catch (e) { out.errors.push(`notes ${id}: ${e.message}`); } } // notes are a bonus: archive either way
+    group.push(s);
   }
-  const sess2 = store.allSessions(); const p2 = plan(sess2, store.getDigests(), now, cfg);
-  for (const m of p2.monthly) {
-    try {
-      const group = m.ids.map((id) => store.getSession(id)).filter(Boolean);
-      const old = store.getDigests().find((d) => d.level === 'month' && d.key === m.key);
-      const text = await deps.summarize(`Merge these meeting notes from ${m.key}${old ? ' and the earlier digest' : ''} into ONE compact digest (max 200 words). Keep decisions, people, commitments, numbers, projects and new vocabulary. Plain text.\n\n${old ? old.text + '\n\n' : ''}${group.map(sessionDigestText).join('\n\n')}`);
-      store.putDigest({ id: 'm' + m.key, level: 'month', key: m.key, text, from: group.length + (old ? old.from : 0), createdAt: new Date(now).toISOString() });
-      group.forEach((s) => store.deleteSession(s.id)); out.monthly++;
-    } catch (e) { out.errors.push(`month ${m.key}: ${e.message}`); }
-  }
-  for (const y of plan([], store.getDigests(), now, cfg).yearly) {
-    try {
-      const ds = store.getDigests().filter((d) => y.ids.includes(d.id));
-      const text = await deps.summarize(`Merge these monthly digests from ${y.key} into ONE yearly digest (max 250 words). Keep the biggest decisions, relationships, projects, numbers and vocabulary. Plain text.\n\n${ds.map((d) => `[${d.key}]\n${d.text}`).join('\n\n')}`);
-      store.putDigest({ id: 'y' + y.key, level: 'year', key: y.key, text, from: ds.reduce((n, d) => n + d.from, 0), createdAt: new Date(now).toISOString() });
-      ds.forEach((d) => store.removeDigest(d.id)); out.yearly++;
-    } catch (e) { out.errors.push(`year ${y.key}: ${e.message}`); }
-  }
+  if (group.length) { try { const r = store.archiveSessions(group, now); out.moved = r.packed.length; out.packs = r.packs; } catch (e) { out.errors.push(`archive: ${e.message}`); } }
+  try { out.yearsRolled = require('./archive').rollYears(now, c); } catch (e) { out.errors.push(`years: ${e.message}`); }
+  if (deps.summarize) await digests(deps, now, c, out);
   return out;
+}
+
+/** Quick overviews of whole months and years. Added only; the meetings themselves are untouched. */
+async function digests(deps, now, c, out) {
+  const { store } = deps; const have = store.getDigests();
+  const archived = store.allSessions().filter((s) => s.archived && s.notes && s.notes.summary);
+  const byMonth = {}; for (const s of archived) (byMonth[monthKey(s.startedAt)] ||= []).push(s);
+  for (const [key, group] of Object.entries(byMonth)) {
+    if (group.length < c.digestMinMeetings || (now - Date.parse(key + '-28')) / DAY < c.hotDays) continue;
+    const old = have.find((d) => d.level === 'month' && d.key === key); if (old && old.from >= group.length) continue;
+    try {
+      const text = await deps.summarize(`Merge these meeting notes from ${key} into ONE compact digest (max 200 words). Keep decisions, people, commitments, numbers, projects and new vocabulary. Plain text.\n\n${group.map(sessionDigestText).join('\n\n')}`);
+      store.putDigest({ id: 'm' + key, level: 'month', key, text, from: group.length, createdAt: new Date(now).toISOString() }); out.digests++;
+    } catch (e) { out.errors.push(`digest ${key}: ${e.message}`); }
+  }
+  const months = store.getDigests().filter((d) => d.level === 'month' && (now - Date.parse(d.key + '-28')) / DAY >= c.yearDays);
+  const byYear = {}; for (const d of months) (byYear[d.key.slice(0, 4)] ||= []).push(d);
+  for (const [y, ds] of Object.entries(byYear)) {
+    const old = store.getDigests().find((d) => d.level === 'year' && d.key === y); const from = ds.reduce((n, d) => n + d.from, 0); if (old && old.from >= from) continue;
+    try {
+      const text = await deps.summarize(`Merge these monthly digests from ${y} into ONE yearly digest (max 250 words). Keep the biggest decisions, relationships, projects, numbers and vocabulary. Plain text.\n\n${ds.map((d) => `[${d.key}]\n${d.text}`).join('\n\n')}`);
+      store.putDigest({ id: 'y' + y, level: 'year', key: y, text, from, createdAt: new Date(now).toISOString() }); out.digests++;
+    } catch (e) { out.errors.push(`digest ${y}: ${e.message}`); }
+  }
 }
 module.exports = { plan, run, DEFAULTS };

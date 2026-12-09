@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Security and data handling | Meeting Brain</title>
+<meta name="description" content="Where Meeting Brain's data lives, what leaves the computer, what IT can control, and what is not built yet.">
+<style>
+body{margin:0;background:#F6F5F1;font-family:-apple-system,BlinkMacSystemFont,'SF Pro Display','Segoe UI',system-ui,sans-serif;color:#101114;line-height:1.6}
+main{max-width:860px;margin:0 auto;padding:40px 24px 80px}a{color:#2F5BFF}
+h1{font-size:34px;letter-spacing:-.02em;margin:0 0 8px}h2{font-size:21px;margin:36px 0 8px;letter-spacing:-.01em}
+table{width:100%;border-collapse:collapse;margin:10px 0;font-size:15px}td,th{border-bottom:1px solid #DAD8D0;padding:9px 10px;text-align:left;vertical-align:top}th{font-size:13px;text-transform:uppercase;letter-spacing:.04em;color:#565A63}
+.ok{color:#0B7A3B;font-weight:600}.no{color:#B3261E;font-weight:600}.soon{color:#8A5A00;font-weight:600}.lead{color:#565A63;font-size:18px}
+</style></head>
+<body><main>
+<p><a href="index.html">Meeting Brain</a></p>
+<h1>Security and data handling</h1>
+<p class="lead">The questions a security, legal or IT team asks before approving a meeting tool, answered plainly, including what is not built yet.</p>
+
+<h2>Where the data lives</h2>
+<table>
+<tr><th>What</th><th>Where</th></tr>
+<tr><td>Microphone and system audio</td><td>Turned into text on the user's own computer. Audio is never uploaded and never saved.</td></tr>
+<tr><td>Transcripts, notes, names, briefings, documents</td><td>Only on the user's computer, in the app's data folder. There is no Meeting Brain cloud copy.</td></tr>
+<tr><td>Text sent to an AI for translation, replies and notes</td><td>To the AI the user or the company chose: the user's own Claude or ChatGPT sign-in, an Anthropic key, or any OpenAI-compatible endpoint, including one inside the company network or a local model. Meeting Brain does not sit in the middle.</td></tr>
+<tr><td>Anonymous usage counts</td><td>Event names only (for example "meeting started"). Never text, audio, file contents or replies. Can be switched off by the user or forced off by policy.</td></tr>
+</table>
+
+<h2>What IT can control</h2>
+<p>A policy file placed in the system-wide folder (macOS <code>/Library/Application Support/MeetingBrain/policy.json</code>, Windows <code>%ProgramData%\MeetingBrain\policy.json</code>, Linux <code>/etc/meetingbrain/policy.json</code>) can be pushed with Jamf, Intune, Group Policy or any MDM. Users cannot change those folders, so every key is enforced and shown in the app as "set by your company".</p>
+<table>
+<tr><th>Key</th><th>Effect</th></tr>
+<tr><td><code>provider</code></td><td>Locks the AI to one endpoint and model, for example an internal gateway or an on-premises model.</td></tr>
+<tr><td><code>allowedProviders</code></td><td>Limits which AI options a user may pick.</td></tr>
+<tr><td><code>disableWeb</code></td><td>Turns off web search during answers.</td></tr>
+<tr><td><code>disableTelemetry</code>, <code>disableAutoUpdate</code>, <code>disableEmail</code></td><td>Turn those features off.</td></tr>
+<tr><td><code>retentionDays</code></td><td>Meetings older than this are deleted everywhere, including the archive.</td></tr>
+<tr><td><code>encryptArchive</code></td><td>Forces AES-256 encryption of the long-term archive and the names index.</td></tr>
+<tr><td><code>orgName</code></td><td>Shows the company name in the privacy panel.</td></tr>
+</table>
+
+<h2>What is built today</h2>
+<table>
+<tr><th>Control</th><th>Status</th></tr>
+<tr><td>Audio never leaves the device</td><td class="ok">Built</td></tr>
+<tr><td>Local-only operation with an internal or local AI model</td><td class="ok">Built (OpenAI-compatible endpoint)</td></tr>
+<tr><td>Enforced company policy (above)</td><td class="ok">Built</td></tr>
+<tr><td>Request log: every AI request with time, provider, size and result, without content, exportable</td><td class="ok">Built</td></tr>
+<tr><td>Encrypted long-term archive (AES-256-GCM, key in the operating system keychain)</td><td class="ok">Built, off by default; policy can force it</td></tr>
+<tr><td>Nothing is deleted without being verified: archive files are read back and compared before originals are removed</td><td class="ok">Built</td></tr>
+<tr><td>Consent prompt before every recording, and a clear in-app notice that others must agree to transcription</td><td class="ok">Built</td></tr>
+<tr><td>No hidden or screen-share-invisible mode</td><td class="ok">By design</td></tr>
+<tr><td>Recent meetings (first 30 days) stored encrypted at rest</td><td class="soon">Not yet. Rely on FileVault or BitLocker disk encryption until then.</td></tr>
+<tr><td>Signed and notarized installers (no operating-system warning)</td><td class="soon">Not yet. Needs the company's Apple and Windows signing certificates.</td></tr>
+<tr><td>Single sign-on (SAML/OIDC), central admin console, user provisioning</td><td class="no">Not built</td></tr>
+<tr><td>SOC 2 Type II, ISO 27001, independent penetration test</td><td class="no">Not done. Not claimed.</td></tr>
+</table>
+
+<h2>Questions we expect, and the answer</h2>
+<p><b>Can we run it with no data leaving the company network?</b> Yes. Speech recognition is local. Point the AI at an internal OpenAI-compatible endpoint with the policy file, turn web search and telemetry off.</p>
+<p><b>Who can read our meetings?</b> Anyone with access to the user's computer account, as with any local file. Meeting Brain staff cannot, because there is no copy on our side.</p>
+<p><b>How long is data kept?</b> Until the user deletes it, or for the retention period IT sets. Older meetings are compressed, never silently dropped.</p>
+<p><b>Is it allowed to record people?</b> Many places require everyone's consent. The app asks the user to confirm it before every recording. Where a company bans it, IT can block the app by its normal means.</p>
+<p><b>What about job interviews?</b> Live reply drafting is switched off when a call looks like a job interview. Notes, translation and word meanings still work.</p>
+<p><b>Is there a software bill of materials?</b> Run <code>npm run sbom</code> in the source repository to produce one.</p>
+<p><b>How do we report a vulnerability?</b> See <code>SECURITY.md</code> in the repository.</p>
+<p style="margin-top:32px;color:#565A63;font-size:14px">This page describes the product as built and does not promise certifications that do not exist. It is updated with each release.</p>
+</main></body></html>

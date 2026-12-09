@@ -38,10 +38,11 @@ const colorOf = (l) => (l.stream === 'mic' ? 'c0' : 'c' + (1 + ((spkCount >= 2 &
 function lineBody(l) {
   const text = l.fixed || l.text;
   const termWords = new Set(); (l.terms || []).forEach((t) => norm(t.term).forEach((w) => termWords.add(w)));
+  let wi = -1;
   const words = text.split(/(\s+)/).map((tok) => {
     if (!tok || /^\s+$/.test(tok)) return tok;
-    const n = norm(tok)[0]; const isT = n && termWords.has(n);
-    return `<span class="w${isT ? ' term' : ''}" data-w="${esc(tok.replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, ''))}">${esc(tok)}</span>`;
+    wi++; const n = norm(tok)[0]; const isT = n && termWords.has(n);
+    return `<span class="w${isT ? ' term' : ''}" data-i="${wi}" data-w="${esc(tok.replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, ''))}">${esc(tok)}</span>`;
   }).join('');
   const same = l.translation && l.translation.trim().toLowerCase().replace(/[^\p{L}\p{N}]/gu, '') === text.trim().toLowerCase().replace(/[^\p{L}\p{N}]/gu, '');
   const tr = !l.analyzed ? (l.prov ? `<div class="prov">${esc(l.prov)}</div>` : '<div class="refining">refining…</div>') : (l.translation && !same ? `<div class="tr">${esc(l.translation)}</div>` : '');
@@ -246,16 +247,38 @@ document.addEventListener('click', async (e) => {
     const inp = $('#spkIn'); inp.focus(); inp.onkeydown = (ev) => { if (ev.key === 'Enter') { spkNames[idx] = inp.value.trim(); mb.call('speaker:name', { idx, name: spkNames[idx] }).catch(() => {}); $('#pop').classList.add('hidden'); renderAll(); status(spkNames[idx] ? `Got it. I will recognise ${spkNames[idx]}'s voice in future meetings.` : 'Name removed.'); } };
     return;
   }
+  const df = t.closest('[data-def]'); if (df && defCtx) { defineAt(defCtx.w, { term: df.dataset.def }); return; }
+  const om = t.closest('[data-mopen]'); if (om) { $('#pop').classList.add('hidden'); openSummary(om.dataset.mopen, 'memory'); return; }
   const w = t.closest('.w'); if (!w) return;
-  const lineEl = w.closest('.msg'); const l = lines.find((x) => 'l' + x.id === lineEl.id); if (!l) return;
-  const word = w.dataset.w; if (!word) return;
-  const known = (l.terms || []).find((tm) => norm(tm.term).includes(norm(word)[0]));
-  const rc = w.getBoundingClientRect();
-  if (known) { popAt(rc.left, rc.bottom, `<b>${esc(known.term)}</b><br>${esc(known.meaning)}`); return; }
-  popAt(rc.left, rc.bottom, `<b>${esc(word)}</b><br><span class="hint">looking up…</span>`);
-  try { const m = await mb.call('brain:define', { term: word, context: l.fixed || l.text }); popAt(rc.left, rc.bottom, `<b>${esc(word)}</b><br>${esc(m)}`); }
-  catch (er) { popAt(rc.left, rc.bottom, esc(er.message)); }
+  defineAt(w, {});
 });
+// Clicking a word explains the WHOLE thing it belongs to (full name, company, multi-word term), using the sentence,
+// the lines around it and what earlier meetings said. The local part (the words it covers, earlier mentions) shows at once.
+let defCtx = null, defSeq = 0;
+const fmtDay = (iso) => { try { return new Date(iso).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' }); } catch { return ''; } };
+function markSpan(lineEl, from, to) { lineEl.querySelectorAll('.w.sel').forEach((e) => e.classList.remove('sel')); lineEl.querySelectorAll('.w').forEach((e) => { const k = +e.dataset.i; if (k >= from && k <= to) e.classList.add('sel'); }); }
+function defHtml(d, state) {
+  const chips = [];
+  if (d.likely) chips.push(`<button class="dchip" data-def="${esc(d.likely)}">${esc(d.likely)}</button>`);
+  for (const o of d.options || []) chips.push(`<button class="dchip" data-def="${esc(o)}">${esc(o)}</button>`);
+  for (const p of d.parts || []) chips.push(`<button class="dchip" data-def="${esc(p.text)}" title="${esc(p.meaning)}">${esc(p.text)}</button>`);
+  for (const a of d.alternatives || []) chips.push(`<button class="dchip alt" data-def="${esc(a.phrase)}" title="${esc(a.meaning)}">or ${esc(a.phrase)}</button>`);
+  const memo = (d.mem || []).length ? `<div class="dmem"><b>Earlier in your meetings${d.meetingsCount > 1 ? ` (${d.meetingsCount})` : ''}</b>${d.mem.slice(0, 3).map((m) => `<button class="dm" data-mopen="${esc(m.sid)}"><span>${esc(fmtDay(m.at))} · ${esc(m.title)}</span><em>${esc((m.who ? m.who + ': ' : '') + m.text)}</em></button>`).join('')}</div>` : '';
+  const body = state === 'loading' ? '<span class="hint">explaining…</span>' : `${d.inContext ? `<div class="dctx">${esc(d.inContext)}</div>` : ''}<div>${esc(d.meaning || d.knownMeaning || '')}</div>${d.who ? `<div class="dwho">${esc(d.who)}</div>` : ''}${d.memory ? `<div class="dsum">${esc(d.memory)}</div>` : ''}`;
+  return `<div class="dh"><b>${esc(d.phrase || d.word)}</b>${d.kind && state !== 'loading' ? `<span class="dk">${esc(d.kind)}</span>` : ''}</div>${body}${memo}${chips.length ? `<div class="dchips">${chips.join('')}</div>` : ''}${d.sure === false ? '<small class="hint">I am not fully sure. Tap an option above.</small>' : ''}`;
+}
+async function defineAt(w, { term }) {
+  const lineEl = w.closest('.msg'); const idx = lines.findIndex((x) => 'l' + x.id === lineEl.id); const l = lines[idx]; if (!l) return;
+  const i = +w.dataset.i; if (!w.dataset.w) return;
+  const my = ++defSeq, rc = w.getBoundingClientRect(); defCtx = { w };
+  const text = l.fixed || l.text, body = (x) => (x ? x.fixed || x.text : '');
+  const args = { line: text, i, prev: lines.slice(Math.max(0, idx - 3), idx).map(body), next: lines.slice(idx + 1, idx + 3).map(body), terms: l.terms || [], term: term || '', sid: session && session.id };
+  let loc = null; try { loc = await mb.call('brain:defineLocal', args); } catch {}
+  if (my !== defSeq) return;
+  if (loc) { markSpan(lineEl, loc.from, loc.to); popAt(rc.left, rc.bottom, defHtml(loc, 'loading'), 340); } else popAt(rc.left, rc.bottom, `<b>${esc(w.dataset.w)}</b><br><span class="hint">explaining…</span>`, 340);
+  try { const d = await mb.call('brain:define', args); if (my !== defSeq) return; markSpan(lineEl, d.from, d.to); popAt(rc.left, rc.bottom, defHtml(d, 'done'), 340); }
+  catch (er) { if (my === defSeq) popAt(rc.left, rc.bottom, (loc ? defHtml(loc, 'done') : '') + `<small class="hint">${esc(er.message)}</small>`, 340); }
+}
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape') { $('#pop').classList.add('hidden'); $('#settings').classList.add('hidden'); } });
 
 // ---------- session control ----------
@@ -443,11 +466,21 @@ $('#bridgeOn').onchange = async (e) => { await mb.call('bridge:set', { on: e.tar
 $('#bridgeReset').onclick = async () => { if (!confirm('Make a new code? The extension will need the new one.')) return; await mb.call('bridge:reset'); refreshBridge(); };
 async function refreshUsage() {
   try { const u = await mb.call('memory:usage'); const kb = (n) => (n / 1024 < 1000 ? Math.round(n / 1024) + ' KB' : (n / 1048576).toFixed(1) + ' MB');
-    $('#usage').textContent = `${u.rawSessions} full transcripts, ${u.compactedSessions} shrunk meetings (${kb(u.sessionsBytes)}), ${u.digests} digests (${kb(u.digestBytes)}), documents ${kb(u.knowledgeBytes)}. Transcripts older than 30 days shrink to notes, then to monthly and yearly digests. Runs weekly by itself.`; } catch {}
+    $('#usage').textContent = `${u.rawSessions} recent meetings (${kb(u.sessionsBytes)}), ${u.archivedMeetings} older meetings packed in ${u.archivePacks} month/year files (${kb(u.archiveBytes)}), names ${kb(u.entityBytes)}, documents ${kb(u.knowledgeBytes)}. Nothing is ever deleted: after 30 days a meeting moves into a compressed monthly pack, after a year into a yearly pack. Every word stays searchable.`; } catch {}
 }
-$('#compactBtn').onclick = async () => { status('Shrinking old meetings…', false, true); try { const r = await mb.call('memory:compact'); status(`Done: ${r.droppedRaw} transcripts shrunk, ${r.monthly} monthly and ${r.yearly} yearly digests made.`, r.errors.length > 0); } catch (e) { status(e.message, true); } refreshUsage(); };
+async function refreshTrust() {
+  try {
+    const t = await mb.call('trust:info'); const L = (k) => (t.locked.includes(k) ? ' <b>(set by your company)</b>' : '');
+    const prov = { cli: 'your own Claude sign-in', anthropic: 'your Anthropic key', openai: t.baseUrl ? 'your OpenAI-compatible endpoint (' + esc(t.baseUrl) + ')' : 'an OpenAI-compatible endpoint', codex: 'your ChatGPT sign-in' }[t.provider] || t.provider;
+    $('#trustBox').innerHTML = `${t.org ? `<p><b>${esc(t.org)}</b> manages this app.</p>` : ''}<ul style="margin:0;padding-left:18px;line-height:1.7"><li><b>Audio never leaves this computer.</b> Speech is turned into text on this machine.</li><li>Only text goes to the AI, through ${prov}${t.providerLocked ? ' <b>(set by your company)</b>' : ''}. Last 30 days: ${t.audit.calls} requests, ${Math.round(t.audit.chars / 1000)}k characters sent, ${t.audit.failed} failed. The log holds no content.</li><li>Web search for questions: <b>${t.webSearch ? 'on' : 'off'}</b>${L('allowWeb')}</li><li>Anonymous usage counts (no text, no audio): <b>${t.telemetry ? 'on' : 'off'}</b>${L('telemetry')}</li><li>Automatic updates: <b>${t.autoUpdate ? 'on' : 'off'}</b>${L('autoUpdate')}</li><li>Keep meetings for: <b>${t.retentionDays ? t.retentionDays + ' days, then deleted' : 'as long as you want'}</b>${L('retentionDays')}</li><li>Meetings and names stay on this computer. Nothing is uploaded.</li></ul>`;
+    const c = $('#encArc'); c.checked = t.encryptArchive; c.disabled = t.locked.includes('encryptArchive') || !t.encryptAvailable; if (!t.encryptAvailable) c.parentElement.title = 'This computer cannot protect the key, so encryption is unavailable.';
+  } catch (e) { $('#trustBox').textContent = e.message; }
+}
+$('#encArc').onchange = async (e) => { await saveSetting({ encryptArchive: e.target.checked }); refreshTrust(); status(e.target.checked ? 'New archive files will be encrypted.' : 'New archive files will not be encrypted. Existing encrypted files still open.'); };
+$('#auditBtn').onclick = async () => { try { const f = await mb.call('audit:export'); if (f) status('Saved: ' + f); } catch (e) { status(e.message, true); } };
+$('#compactBtn').onclick = async () => { status('Packing old meetings…', false, true); try { const r = await mb.call('memory:compact'); status(`Done: ${r.moved} older meetings packed into your compressed archive. Nothing was deleted.`, r.errors.length > 0); } catch (e) { status(e.message, true); } refreshUsage(); };
 async function refreshDocs() {
-  refreshUsage(); const docs = await mb.call('kb:list');
+  refreshUsage(); refreshTrust(); const docs = await mb.call('kb:list');
   $('#docs').innerHTML = docs.length ? docs.map((d) => `<div class="doc"><span>${esc(d.name)}<br><small>${d.kind} · ${Math.round(d.chars / 100) / 10}k characters</small></span><button class="btn sm" data-rm="${d.id}">Remove</button></div>`).join('') : '<p class="hint" style="padding-top:6px">Nothing added yet.</p>';
 }
 $('#docs').onclick = async (e) => { const id = e.target.dataset.rm; if (id) { await mb.call('kb:remove', { id }); refreshDocs(); } };
@@ -508,7 +541,7 @@ function renderSummary(x) {
   const hasTx = (x.lines || []).length;
   $('#dlTx').classList.toggle('hidden', !hasTx); $('#notesBtn').classList.toggle('hidden', !!n.summary || !hasTx);
   if (!n.summary) { $('#notes').innerHTML = `<h3 style="margin:8px 0">${esc(x.title || 'Meeting')}</h3><p class="hint">${hasTx ? 'No summary yet. Press Make summary now.' : 'No summary was written for this meeting.'}</p>`; return; }
-  renderNotes(n, `${t.toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })} · ${timeLbl(x.startedAt)}${x.people && x.people.length ? ' · ' + esc(x.people.join(', ')) : ''}${x.compacted ? ' · summary kept, transcript removed to save space' : ''}`);
+  renderNotes(n, `${t.toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })} · ${timeLbl(x.startedAt)}${x.people && x.people.length ? ' · ' + esc(x.people.join(', ')) : ''}${x.archived ? ' · full transcript kept in your compressed archive' : ''}`);
 }
 $('#doneBtn').onclick = () => view(backTo);
 $('#dlTx').onclick = () => {

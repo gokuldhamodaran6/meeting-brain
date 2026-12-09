@@ -85,10 +85,20 @@ function startStt() {
   return stt;
 }
 
+// Encryption of the long-term archive (and the names index). The key lives in the operating system keychain, never in a file.
+function applyCrypt() {
+  try {
+    const crypt = require('./crypt'), st = store.getSettings(); let key = null; const b = secrets.get('archivekey');
+    if (b) key = Buffer.from(b, 'base64'); else if (st.encryptArchive && secrets.available()) { key = crypt.newKey(); secrets.set('archivekey', key.toString('base64')); }
+    store.configureCrypt({ key, on: !!(st.encryptArchive && key) });
+  } catch {}
+}
+
 app.whenReady().then(() => {
   try { setTimeout(() => bridgeStart(), 500); } catch {}
   store.init(location.resolve(app.getPath('userData')));
   secrets.init(app.getPath('userData'), require('electron').safeStorage);
+  require('./audit').init(app.getPath('userData')); applyCrypt();
   config.load(app.getPath('userData'));
   providers.init(app.getPath('userData'));
   let st0 = store.getSettings();
@@ -118,7 +128,7 @@ app.whenReady().then(() => {
       const n = new Notification({ title: `${b.name || b.title || 'Meeting'} ${d > 60000 ? 'starts in ' + Math.round(d / 60000) + ' min' : 'is starting now'}`, body: b.generated ? 'Your briefing is ready. Open Meeting Brain and press Start.' : 'Open Meeting Brain to prepare or start.' });
       n.on('click', () => { if (win) { win.show(); win.focus(); } }); n.show(); } } catch {} }, 30000);
   // Weekly housekeeping: shrink old meetings in the background (only when Claude is reachable).
-  setTimeout(async () => { try { const f = path.join(app.getPath('userData'), 'last-compact.txt'); const last = fs.existsSync(f) ? +fs.readFileSync(f, 'utf8') : 0; if (Date.now() - last > 7 * 86400000) { await require('./compaction').run({ store, makeNotes: brain.notes, summarize: brain.summarize }); fs.writeFileSync(f, String(Date.now())); } } catch {} }, 60000);
+  setTimeout(async () => { try { const f = path.join(app.getPath('userData'), 'last-compact.txt'); const last = fs.existsSync(f) ? +fs.readFileSync(f, 'utf8') : 0; if (Date.now() - last > 86400000) { await require('./compaction').run({ store, makeNotes: brain.notes, summarize: brain.summarize }, Date.now(), { retentionDays: store.getSettings().retentionDays }); fs.writeFileSync(f, String(Date.now())); } } catch {} }, 60000);
   app.on('activate', () => { if (!BrowserWindow.getAllWindows().length) createWindow(); });
 });
 app.on('will-quit', () => globalShortcut.unregisterAll());
@@ -209,7 +219,7 @@ h('update:install', () => { updater.install({ app, shell }); return updater.getS
 h('update:manual', () => updater.openManual(shell));
 h('open:url', ({ url }) => { if (!/^https:\/\/(meeting-brain\.pages\.dev|github\.com\/gokuldhamodaran6\/meeting-brain)(\/|$|#|\?)/.test(String(url))) throw new Error('Blocked link'); shell.openExternal(url); return true; });
 h('settings:get', () => store.getSettings());
-h('settings:set', (p) => { if ('whisper' in p) p = { ...p, whisperAuto: '' }; /* a new choice is timed again */ const s = store.setSettings(p); if ('pinOnTop' in p || 'opacity' in p) applyPin(s); return s; });
+h('settings:set', (p) => { if ('whisper' in p) p = { ...p, whisperAuto: '' }; /* a new choice is timed again */ const s = store.setSettings(p); if ('encryptArchive' in p) applyCrypt(); if ('pinOnTop' in p || 'opacity' in p) applyPin(s); return s; });
 
 h('stt:load', ({ model }) => { startStt(); stt.post({ type: 'load', model: require('./speed').SpeedGovernor.pick(model, store.getSettings().whisperAuto) }); return true; });
 h('perf:report', ({ ui } = {}) => perf.report({ platform: process.platform, arch: process.arch, cores: require('os').cpus().length, mem: Math.round(require('os').totalmem() / 1073741824), version: app.getVersion(), crashes: (() => { try { return fs.readFileSync(path.join(app.getPath('userData'), 'crash.log'), 'utf8').trim().split('\n').slice(-6).join('\n'); } catch { return ''; } })() }, ui || {}));
@@ -263,17 +273,11 @@ h('profile:build', () => brain.buildProfile());
 h('profile:addFact', ({ text }) => { if (!text || text.trim().length < 5) throw new Error('Write the fact in a full sentence.'); return store.addFact(text); });
 h('brain:ask', ({ question, reqId, lines, sessionId }) => brain.ask(question, (_d, full) => push('brain:delta', { reqId, text: full }), { lines: (lines || []).slice(-600), sessionId }));
 h('brain:find', ({ question, sessionId }) => brain.find(question, { sessionId }));
-h('session:compact', ({ id }) => {
-  const st = store.getSettings(); const x = store.getSession(id); if (!x) return { kept: true };
-  if (st.keepTranscripts) return { kept: true };
-  const n = x.notes || {}; if (!n.summary || !(x.lines || []).length) return { kept: true }; // never delete a transcript that has no summary
-  const people = [...new Set((x.lines || []).map((l) => l.who).filter((w) => w && w !== 'You' && w !== 'Them'))];
-  store.saveSession({ ...x, lines: [], lineCount: x.lines.length, people, compacted: true, compactedAt: new Date().toISOString() });
-  return { kept: false };
-});
-h('email:followup', ({ sessionId, extra }) => require('./email').followUp(sessionId, extra));
+h('session:compact', () => ({ kept: true })); // nothing is deleted any more: old meetings move to the lossless archive (compaction.js)
+h('email:followup', ({ sessionId, extra }) => { if (store.getSettings().emailDisabled) throw new Error('Your company has turned off email drafting.'); return require('./email').followUp(sessionId, extra); });
 h('brain:answer', ({ question, lines, reqId, sessionId, refine, previous }) => brain.answer({ question, lines, sessionId, refine, previous, onDelta: (_d, full) => push('brain:delta', { reqId, text: full }) }));
-h('brain:define', ({ term, context }) => brain.define(term, context));
+h('brain:define', (a) => brain.define(a));
+h('brain:defineLocal', (a) => brain.defineLocal(a));
 h('brain:notes', ({ lines }) => brain.notes(lines));
 h('brain:practice', ({ mode, role, question, answerText, history, reqId }) => brain.practice({ mode, role, question, answerText, history, onDelta: (_d, full) => push('brain:delta', { reqId, text: full }) }));
 
@@ -290,7 +294,12 @@ h('kb:addFiles', async () => {
 });
 
 h('memory:usage', () => store.usage());
-h('memory:compact', () => require('./compaction').run({ store, makeNotes: brain.notes, summarize: brain.summarize }));
+h('trust:info', () => {
+  const pol = require('./policy'), P = pol.get(), st = store.getSettings(), pv = providers.get(), au = require('./audit');
+  return { org: P.orgName || '', provider: pv.mode, providerLocked: providers.locked(), baseUrl: pv.baseUrl || '', webSearch: !!st.allowWeb, telemetry: st.telemetry !== false, autoUpdate: !!st.autoUpdate, retentionDays: st.retentionDays || 0, encryptArchive: !!st.encryptArchive, encryptAvailable: secrets.available(), locked: pol.lockedKeys(), policyFiles: pol.files(), audit: au.summary(30) };
+});
+h('audit:export', async () => { const r = await dialog.showSaveDialog(win, { defaultPath: 'meeting-brain-ai-audit.log' }); if (r.canceled) return false; fs.writeFileSync(r.filePath, require('./audit').read()); return r.filePath; });
+h('memory:compact', () => require('./compaction').run({ store, makeNotes: brain.notes, summarize: brain.summarize }, Date.now(), { retentionDays: store.getSettings().retentionDays }));
 h('session:save', (s) => { store.saveSession(s); return true; });
 h('session:list', () => store.listSessions());
 h('session:get', ({ id }) => store.getSession(id));

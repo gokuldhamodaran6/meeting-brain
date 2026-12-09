@@ -91,6 +91,7 @@
       <div id="pasteBox" class="hidden" style="margin-top:10px"><input id="pasteName" placeholder="Name, e.g. LinkedIn About + Experience"><textarea id="pasteText" rows="6" placeholder="Paste text here" style="margin-top:8px"></textarea><button class="btn" id="pasteSave" style="margin-top:8px">Save</button></div>
       <div id="docs" style="margin-top:8px"></div></div>
     <div class="card"><h3>My voice</h3><p class="sub">Paste a few emails or messages you wrote. Replies copy your rhythm and word choice.</p><textarea id="myVoice" rows="4"></textarea></div>
+    <div class="card"><h3>Privacy and company controls</h3><div id="trustBox" class="hint">Loading…</div><label class="row" style="gap:8px;align-items:flex-start;margin-top:10px"><input type="checkbox" id="encArc" style="margin-top:3px"><span>Encrypt my long-term archive <small class="muted" style="display:block">Older meetings and the names index are sealed with AES-256, with the key in your computer's keychain. If you lose the keychain (new computer, reset), encrypted meetings cannot be opened, so keep a backup of the keychain.</small></span></label><div class="row" style="margin-top:10px"><button class="btn" id="auditBtn">Export AI request log</button></div></div>
     <div class="card"><h3>Long-term memory</h3><p class="hint" id="usage"></p><div class="row" style="margin-top:10px"><button class="btn" id="compactBtn">Shrink old meetings now</button></div></div>
   </div></section>
 
@@ -184,7 +185,7 @@
     <p class="muted" style="font-size:13px">Works with OpenAI, Azure OpenAI, your company's AI gateway, LiteLLM, Ollama and LM Studio. Web lookups need Claude. Your key stays in your keychain.</p>
   </div>
   <h3 style="margin:18px 0 4px;font-size:15px">Meeting memory</h3>
-  <label class="row" style="gap:8px;align-items:flex-start"><input type="checkbox" id="keepTx" style="margin-top:3px"><span>Also keep full transcripts <small class="muted" style="display:block">Off (recommended): after each meeting only the summary, key points, decisions and actions are kept for life. This saves a lot of space and recall stays fast.</small></span></label>
+  <label class="row" style="gap:8px;align-items:flex-start"><input type="checkbox" id="keepTx" style="margin-top:3px"><span>Keep full transcripts <small class="muted" style="display:block">Every transcript is kept for life and shrinks automatically: compressed by month after 30 days, by year after one year. Recall stays instant.</small></span></label>
   <h3 style="margin:18px 0 4px;font-size:15px">Email extension (Chrome)</h3>
   <p class="muted" style="font-size:13px">Write and revise emails in Gmail or Outlook on the web using your brain. Install the extension, then paste this code into it once. The code only works on this computer.</p>
   <div class="cmd"><code id="bridgeCode">...</code><button class="btn sm" data-copy="bridgeCode">Copy</button></div>
