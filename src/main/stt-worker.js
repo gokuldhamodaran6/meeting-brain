@@ -1,6 +1,6 @@
 // Local speech-to-text (Whisper via onnxruntime-node) in a worker thread. Multilingual, auto language detect.
 const { parentPort, workerData } = require('worker_threads');
-let pipe = null, loading = null, loadedName = null, emb = null, embLoading = null;
+let pipe = null, loading = null, loadedName = null;
 
 const MODELS = { tiny: 'onnx-community/whisper-tiny', base: 'onnx-community/whisper-base', small: 'onnx-community/whisper-small' };
 
@@ -23,25 +23,6 @@ async function load(name) {
   return loading;
 }
 
-async function loadEmbedder() {
-  if (emb) return emb;
-  if (embLoading) return embLoading;
-  embLoading = (async () => {
-    const { AutoProcessor, AutoModel, env } = await import('@huggingface/transformers');
-    env.cacheDir = workerData.cacheDir;
-    const processor = await AutoProcessor.from_pretrained('Xenova/wavlm-base-plus-sv');
-    const model = await AutoModel.from_pretrained('Xenova/wavlm-base-plus-sv', { dtype: 'q8' });
-    emb = { processor, model }; return emb;
-  })().catch((e) => { embLoading = null; throw e; });
-  return embLoading;
-}
-async function embed(audio) {
-  const { processor, model } = await loadEmbedder();
-  const inputs = await processor(audio);
-  const out = await model(inputs);
-  return Array.from(out.embeddings.data).slice(0, 512);
-}
-
 const { looksEnglish } = require('./lang');
 const HALLU = /^(thank you\.?|thanks for watching\.?|thanks\.?|bye\.?|you|\.+|\[.*\]|\(.*\)|music|subtitles by.*|amara\.org.*)$/i;
 
@@ -58,9 +39,7 @@ parentPort.on('message', async (m) => {
       if (HALLU.test(text)) text = '';
       let english = '';
       if (m.instant && text && !looksEnglish(text)) { try { const o2 = await p(audio, { task: 'translate', language: null, return_timestamps: false, chunk_length_s: 30 }); english = (o2.text || '').trim(); if (HALLU.test(english)) english = ''; } catch {} }
-      let embedding = null;
-      if (m.embed && audio.length >= 16000 * 1.3) { try { embedding = await embed(audio.length > 16000 * 8 ? audio.subarray(0, 16000 * 8) : audio); } catch (e) { parentPort.postMessage({ type: 'status', text: 'Speaker labels unavailable: ' + String(e.message).slice(0, 80) }); } }
-      parentPort.postMessage({ type: 'result', id: m.id, text, english, embedding });
+      parentPort.postMessage({ type: 'result', id: m.id, text, english });
     }
   } catch (e) { parentPort.postMessage({ type: 'result', id: m.id, text: '', error: String(e.message || e) }); }
 });

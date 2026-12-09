@@ -77,6 +77,11 @@ function newAssembler() {
   assembler = new Assembler({ onPartial: () => renderGhosts(assembler.open), onCommit: (c) => { renderGhosts(assembler.open); commit(c); } });
 }
 let soloChecked = false; // reset per meeting in start()
+function relabel(labels) { // move earlier lines to the person the clustering now thinks said them
+  let changed = false;
+  for (const l of lines) { if (l.stream !== 'sys' || l.seg == null || l.userSet) continue; const nl = labels[l.seg]; if (nl != null && nl !== l.spk) { l.spk = nl; changed = true; } }
+  if (changed) renderAll();
+}
 async function onSegment(label, audio) {
   const stream = label === 'Them' ? 'sys' : 'mic';
   pendingStt++; if (running) status(`Listening… ${pendingStt > 1 ? pendingStt + ' phrases being transcribed' : ''}`, false, true);
@@ -84,6 +89,7 @@ async function onSegment(label, audio) {
     const r = await mb.call('stt:transcribe', { audio, model: S.whisper, embed: stream === 'sys', instant: S.instantTranslate !== false && S.target === 'English' });
     if (r.names) { let ch = false; for (const k in r.names) if (spkNames[k] !== r.names[k]) { spkNames[k] = r.names[k]; ch = true; } if (ch) renderAll(); }
     if (r.count && r.count !== spkCount) { const was = spkCount; spkCount = r.count; if (was < 2 && spkCount >= 2) renderAll(); if (spkCount > was && was >= 1 && !(r.names && r.names[spkCount - 1])) status('A new voice joined. Click their name in the transcript to tell me who it is.', false, true); }
+    if (r.labels && stream === 'sys') relabel(r.labels); // clustering refines earlier lines as it hears more of each voice
     const text = (r.text || '').replace(/\s+/g, ' ').trim();
     if (!soloChecked && lines.length >= 4 && running) { soloChecked = true; $('#soloHint').classList.toggle('hidden', captures.length > 1 || roomMode); }
     if (!text || (text.split(' ').length < 2 && text.length < 4)) return;
@@ -91,7 +97,7 @@ async function onSegment(label, audio) {
     const spk = stream === 'sys' ? r.speaker : null;
     const key = stream === 'mic' ? 'mic' : 'sys:' + (spk == null ? 'x' : spk);
     if (r.english) provBuf.set(key, Assembler.join(provBuf.get(key) || '', r.english));
-    assembler.add({ key, who: stream, stream, text, spk });
+    assembler.add({ key, who: stream, stream, text, spk, seg: stream === 'sys' ? r.seg : null });
   } catch (e) { status('Speech error: ' + e.message, true); }
   finally { pendingStt--; if (!pendingStt && running) status('Listening…', false, true); }
 }
@@ -105,7 +111,7 @@ function commit(c) {
   if (c.stream === 'mic' && other.some((x) => sim(x.fixed || x.text, c.text) > 0.55)) return; // mic bleed from speakers
   if (c.stream === 'sys') lines.filter((x) => x.stream === 'mic' && now - x.ts < 9000 && sim(x.fixed || x.text, c.text) > 0.55).forEach((x) => { lines = lines.filter((y) => y !== x); document.getElementById('l' + x.id)?.remove(); });
   const spk = c.stream === 'sys' ? c.spk : null;
-  const l = { id: ++seq, stream: c.stream, spk, text: c.text, ts: now, t: new Date().toISOString(), analyzed: false, terms: [], prov: provBuf.get(c.key) || '' };
+  const l = { id: ++seq, stream: c.stream, spk, seg: c.stream === 'sys' ? c.seg : null, text: c.text, ts: now, t: new Date().toISOString(), analyzed: false, terms: [], prov: provBuf.get(c.key) || '' };
   provBuf.delete(c.key);
   lines.push(l); renderLine(l); $('#capline').dataset.last = c.text;
   clearTimeout(ivTimer); ivTimer = setTimeout(() => mb.call('interview:check', { lines: lines.slice(-60).map((x) => ({ text: x.fixed || x.text })) }).then((v) => { interview = !!v; $('#interviewBanner').classList.toggle('hidden', !interview); }).catch(() => {}), 700);
@@ -235,7 +241,9 @@ document.addEventListener('click', async (e) => {
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape') { $('#pop').classList.add('hidden'); $('#settings').classList.add('hidden'); } });
 
 // ---------- session control ----------
-const openConsent = () => { $('#roomChk').checked = !!S.roomMode; $('#consentChk').checked = false; $('#consentGo').disabled = true; $('#consent').classList.remove('hidden'); };
+const setModeUI = (room) => { $('#roomChk').checked = !!room; document.querySelectorAll('.modeOpt').forEach((b) => b.setAttribute('aria-checked', String((b.dataset.room === '1') === !!room))); };
+document.querySelectorAll('.modeOpt').forEach((b) => { b.onclick = () => setModeUI(b.dataset.room === '1'); });
+const openConsent = () => { setModeUI(!!S.roomMode); $('#consentChk').checked = false; $('#consentGo').disabled = true; $('#consent').classList.remove('hidden'); };
 let pickSel = '';
 const whenLbl = (w) => { if (!w) return 'No time set'; const d = new Date(w); return isNaN(d) ? 'No time set' : dateLbl(d) + ', ' + timeLbl(d); };
 function sortBriefs(list) {
@@ -289,11 +297,16 @@ $('#endKeep').onclick = () => $('#endAsk').classList.add('hidden');
 $('#endBtn').onclick = () => { if (confirm('End this meeting? It is saved with its summary, and the next Start is a new meeting.')) endMeeting(); };
 $('#consentChk').onchange = (e) => { $('#consentGo').disabled = !e.target.checked; };
 $('#consentNo').onclick = () => $('#consent').classList.add('hidden');
-$('#consentGo').onclick = () => { roomMode = $('#roomChk').checked; saveSetting({ roomMode }); $('#consent').classList.add('hidden'); start(); };
+$('#consentGo').onclick = () => { roomMode = $('#roomChk').checked; saveSetting({ roomMode }); showMode(); $('#consent').classList.add('hidden'); start(); };
 function setLive(on) {
   $('#live').classList.toggle('on', on); $('#liveTxt').textContent = on ? 'Transcribing' : 'Ready';
-  const b = $('#startBtn'); b.textContent = on ? 'Stop' : 'Start'; b.classList.toggle('stop', on);
+  const b = $('#startBtn'); b.textContent = on ? 'Stop' : 'Start'; b.classList.toggle('stop', on); showMode();
 }
+const showMode = () => { const c = $('#modeChip'); c.classList.toggle('hidden', !running); c.textContent = roomMode ? 'In a room · switch' : 'Online call · switch'; };
+$('#modeChip').onclick = async () => { // change between online and room without losing the meeting
+  if (!running) return; captures.forEach((c) => c.stop()); captures = []; clearInterval(saveTimer); running = false;
+  roomMode = !roomMode; await saveSetting({ roomMode }); await start(true); status(roomMode ? 'Room mode. Everyone on this microphone is split by voice.' : 'Online call mode. You and the other side are separate.', false, true);
+};
 async function start(resume) {
   try {
     if (!resume) { const u = await mb.call('usage:get'); if (u.blocked) { status('You have used your 10 free meetings this month. It resets next month. Open Account to see upgrade options.', true); $('#acct').classList.remove('hidden'); return; } }
@@ -306,7 +319,7 @@ async function start(resume) {
     const m = new Capture(roomMode ? 'Them' : 'You', mic, onSegment); await m.start(); captures.push(m);
     if (!(resume && session)) session = { id: 's' + Date.now(), title: (brief && (brief.name || (brief.generated && brief.generated.title))) || 'Meeting ' + new Date().toLocaleString(), startedAt: new Date().toISOString(), lines: [], briefId: brief && brief.id };
     if (!(resume && session)) { lines = []; seq = 0; interview = false; $('#interviewBanner').classList.add('hidden'); } renderAll(); $('#lastBar').classList.add('hidden'); shown = null; view('live'); paused = false; $('#endBtn').classList.add('hidden');
-    running = true; setLive(true); if (S.autoCompact !== false) setCompact(true); status(sttReady ? 'Listening…' : 'Loading the speech model (first run downloads it once)…', false, true);
+    running = true; setLive(true); showMode(); if (S.autoCompact !== false) setCompact(true); status(sttReady ? 'Listening…' : 'Loading the speech model (first run downloads it once)…', false, true);
     saveTimer = setInterval(autosave, 20000);
   } catch (e) { status('Could not start: ' + e.message, true); captures.forEach((c) => c.stop()); captures = []; }
 }

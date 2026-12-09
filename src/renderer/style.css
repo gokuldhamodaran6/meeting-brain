@@ -312,3 +312,9 @@ body.overlay .askpanel,body.overlay .askbtn{display:none!important}
 
 .oneclick{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin:10px 0 6px}.btn.big{padding:11px 20px;font-size:15px;border-radius:12px}
 .adv{margin-top:10px}.adv summary{cursor:pointer;color:var(--tx3);font-size:12.5px}
+
+.modeSel{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:0 0 14px}
+.modeOpt{text-align:left;padding:11px 12px;border-radius:12px;background:var(--surface);border:1.5px solid var(--line);color:var(--text);cursor:pointer;font:inherit;display:flex;flex-direction:column;gap:3px}
+.modeOpt small{color:var(--muted);font-size:11.5px;line-height:1.35}
+.modeOpt[aria-checked=true]{border-color:var(--acc2);background:rgba(10,132,255,.12)}
+#modeChip{cursor:pointer}#modeChip:hover{border-color:var(--acc2)}

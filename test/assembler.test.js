@@ -35,9 +35,9 @@ test('speaker clustering separates two voices and reuses them', () => {
   const b = new SpeakerBook();
   const v = (a) => { const x = new Float32Array(512); x[a] = 1; x[a + 1] = 0.3; return x; };
   const noisy = (x) => Float32Array.from(x, (y) => y + (Math.random() - 0.5) * 0.04);
-  assert.equal(b.assign(noisy(v(3)), 3), 0); assert.equal(b.assign(noisy(v(40)), 3), 1);
-  assert.equal(b.assign(noisy(v(3)), 3), 0); assert.equal(b.assign(noisy(v(40)), 3), 1);
-  assert.equal(b.assign(null, 0.5), 1);           // short clip keeps the last speaker
+  for (let i = 0; i < 5; i++) { b.assign(noisy(v(3)), 3); b.assign(noisy(v(40)), 3); } // a new voice needs a few clips before it counts as a person
+  assert.equal(b.count, 2); assert.notEqual(b.labels[0], b.labels[1]); assert.equal(b.labels[0], b.labels[2]); assert.equal(b.labels[1], b.labels[3]);
+  assert.equal(b.assign(null, 0.5), b.labels[b.labels.length - 2]); // a short clip keeps the last speaker
 });
 
 test('default timers work when called as methods (browser-style setTimeout needs the right this)', async () => {

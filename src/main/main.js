@@ -55,6 +55,15 @@ function createWindow() {
   win.webContents.setWindowOpenHandler(({ url }) => { shell.openExternal(url); return { action: 'deny' }; });
 }
 
+let embw = null; const embPending = new Map(); let embSeq = 1;
+function startEmbed() {
+  if (embw) return;
+  embw = new Worker(path.join(__dirname, 'embed-worker.js'), { workerData: { cacheDir: path.join(app.getPath('userData'), 'models') } });
+  embw.on('message', (r) => { const p = embPending.get(r.id); if (p) { embPending.delete(r.id); p(r.embedding || null); } });
+  const down = () => { embw = null; for (const p of embPending.values()) p(null); embPending.clear(); };
+  embw.on('error', down); embw.on('exit', down);
+}
+const embedAudio = (audio) => new Promise((resolve) => { startEmbed(); const id = embSeq++; embPending.set(id, resolve); embw.postMessage({ type: 'embed', id, audio }); setTimeout(() => { if (embPending.has(id)) { embPending.delete(id); resolve(null); } }, 20000); });
 function startStt() {
   if (stt) return;
   stt = new Worker(path.join(__dirname, 'stt-worker.js'), { workerData: { cacheDir: path.join(app.getPath('userData'), 'models') } });
@@ -197,12 +206,17 @@ h('speaker:reset', () => { book.reset(store.getVoices()); return book.names(); }
 h('speaker:name', ({ idx, name }) => { const v = book.setName(idx, name); if (v) store.saveVoice(v); return book.names(); });
 h('speaker:voices', () => store.getVoices().map((v) => ({ name: v.name, n: v.n })));
 h('speaker:forget', ({ name }) => { store.deleteVoice(name); return true; });
-h('stt:transcribe', ({ audio, model, language, embed, instant }) => new Promise((resolve) => {
+h('stt:transcribe', async ({ audio, model, language, embed, instant }) => {
   startStt();
-  const id = sttSeq++; pending.set(id, { resolve });
-  stt.postMessage({ type: 'transcribe', id, audio, model, language, embed: !!embed, instant: !!instant });
-  setTimeout(() => { if (pending.has(id)) { pending.delete(id); resolve({ text: '', error: 'timeout' }); } }, 60000);
-}).then((m) => { if (m.error && !m.text) throw new Error(m.error); const speaker = embed && m.text ? book.assign(m.embedding, audio.length / 16000) : null; return { text: m.text, english: m.english || '', speaker, count: book.spk.length, names: book.names() }; }));
+  const id = sttSeq++;
+  const stt1 = new Promise((resolve) => { pending.set(id, { resolve }); stt.postMessage({ type: 'transcribe', id, audio, model, language, embed: false, instant: !!instant }); setTimeout(() => { if (pending.has(id)) { pending.delete(id); resolve({ text: '', error: 'timeout' }); } }, 60000); });
+  const wantVoice = !!embed && audio.length >= 16000 * 1.3;
+  const [t, embedding] = await Promise.all([stt1, wantVoice ? embedAudio(audio) : Promise.resolve(null)]); // text and voice at the same time
+  if (t.error && !t.text) throw new Error(t.error);
+  let speaker = null, seg = null, labels = null;
+  if (embed && t.text) { speaker = book.assign(embedding, audio.length / 16000); seg = book.seg(); labels = book.labels; }
+  return { text: t.text, english: t.english || '', speaker, seg, labels, count: book.count, names: book.names() };
+});
 
 h('interview:check', ({ lines }) => looksLikeInterview(lines));
 h('brain:analyze', ({ text, ctx }) => brain.analyze(text, ctx));

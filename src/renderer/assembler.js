@@ -22,12 +22,12 @@
       if (/[.]$/.test(a) && /^[a-z]/.test(b)) a = a.replace(/\.$/, '');
       return a + ' ' + b;
     }
-    add({ key, who, stream, text, spk }) {
+    add({ key, who, stream, text, spk, seg }) {
       // a different speaker on the same stream closes the previous speaker's thought at once
       for (const [k, o] of this.open) if (o.stream === stream && k !== key) this.commit(k);
       let o = this.open.get(key);
       if (!o) { o = { key, who, stream, text: '', started: this.now(), last: 0, timer: null }; this.open.set(key, o); }
-      o.who = who; o.spk = spk == null ? o.spk : spk; o.text = Assembler.join(o.text, text); o.last = this.now();
+      o.who = who; o.spk = spk == null ? o.spk : spk; if (seg != null) o.seg = seg; o.text = Assembler.join(o.text, text); o.last = this.now();
       if (this.onPartial) this.onPartial(o);
       this.clearTimer(o.timer);
       const done = /[.?!…]["')\]]?$/.test(o.text);
@@ -37,7 +37,7 @@
     commit(key) {
       const o = this.open.get(key); if (!o) return;
       this.clearTimer(o.timer); this.open.delete(key);
-      const text = o.text.trim(); if (text) this.onCommit({ key: o.key, who: o.who, stream: o.stream, spk: o.spk == null ? null : o.spk, text, started: o.started, ended: o.last });
+      const text = o.text.trim(); if (text) this.onCommit({ key: o.key, who: o.who, stream: o.stream, spk: o.spk == null ? null : o.spk, seg: o.seg == null ? null : o.seg, text, started: o.started, ended: o.last });
     }
     flushAll() { for (const k of [...this.open.keys()]) this.commit(k); }
   }
