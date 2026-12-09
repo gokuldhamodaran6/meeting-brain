@@ -3,7 +3,7 @@ class Capture {
   constructor(label, stream, onSegment, onLevel, opts = {}) {
     this.label = label; this.stream = stream; this.keepClean = opts.cleanAudio !== false; this.onLevel = onLevel; this.chunks = null;
     this.dn = (typeof Denoiser !== 'undefined' && opts.denoise !== false) ? new Denoiser({ gmin: opts.gmin }) : null;
-    this.seg = new Segmenter({ gate: this.dn ? new VoiceGate() : null, onSegment: (a, meta) => onSegment(label, a, meta), onLevel: (r, a) => this.onLevel && this.onLevel(label, r, a) });
+    this.seg = new Segmenter({ onPartial: opts.onPartial ? (a) => opts.onPartial(label, a) : null, gate: this.dn ? new VoiceGate() : null, onSegment: (a, meta) => onSegment(label, a, meta), onLevel: (r, a) => this.onLevel && this.onLevel(label, r, a) });
   }
   async start() {
     this.ctx = new AudioContext({ sampleRate: 16000 });

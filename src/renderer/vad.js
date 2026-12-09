@@ -9,12 +9,13 @@
       this.maxLen = (opts.maxMs || 7000) / 1000 * this.rate;
       this.preRoll = (opts.preRollMs || 300) / 1000 * this.rate;
       this.floor = 0.004; this.minRms = opts.minRms || 0.012;
+      this.onPartial = opts.onPartial || null; this.partialEvery = (opts.partialMs || 1200) / 1000 * this.rate; this.lastPartial = 0;
       this.gate = opts.gate || null; this.snrSum = 0; this.snrN = 0;
       this.onSegment = opts.onSegment || (() => {});
       this.onLevel = opts.onLevel || (() => {});
       this.reset();
     }
-    reset() { this.snrSum = 0; this.snrN = 0; this.pre = []; this.preLen = 0; this.cur = []; this.curLen = 0; this.speech = 0; this.silence = 0; this.active = false; }
+    reset() { this.lastPartial = 0; this.snrSum = 0; this.snrN = 0; this.pre = []; this.preLen = 0; this.cur = []; this.curLen = 0; this.speech = 0; this.silence = 0; this.active = false; }
     static rms(f) { let s = 0; for (let i = 0; i < f.length; i++) s += f[i] * f[i]; return Math.sqrt(s / Math.max(1, f.length)); }
     feed(frame, feat, clean) {
       const r = Segmenter.rms(frame);
@@ -31,7 +32,11 @@
       }
       this.cur.push(frame); this.curLen += frame.length;
       if (voiced) { this.speech += frame.length; this.silence = 0; } else this.silence += frame.length;
-      if (this.silence >= this.endSilence || this.curLen >= this.maxLen) this.flush();
+      if (this.silence >= this.endSilence || this.curLen >= this.maxLen) { this.flush(); return; }
+      // still talking: every ~1.2 s hand over what has been said so far, so words can appear before the phrase ends
+      if (this.onPartial && this.speech >= 0.8 * this.rate && this.silence === 0 && this.curLen - this.lastPartial >= this.partialEvery) {
+        this.lastPartial = this.curLen; const out = new Float32Array(this.curLen); let o = 0; for (const f of this.cur) { out.set(f, o); o += f.length; } this.onPartial(out);
+      }
     }
     flush() {
       if (this.active && this.speech >= this.minSpeech) {

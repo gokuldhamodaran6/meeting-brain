@@ -60,21 +60,34 @@ function renderLine(l) {
   }
   el.innerHTML = html;
 }
-function renderAll() { $('#transcript').innerHTML = ''; lines.forEach(renderLine); }
+function renderAll() { const t0 = performance.now(); $('#transcript').innerHTML = ''; lines.forEach(renderLine); if (typeof uiPerf !== 'undefined') { uiPerf.render.push(performance.now() - t0); if (uiPerf.render.length > 120) uiPerf.render.shift(); } }
 function renderGhosts(open) {
   const g = $('#ghosts'); g.innerHTML = '';
   for (const o of open.values()) {
     const l = { stream: o.stream, spk: o.spk, ts: Date.now() };
     g.insertAdjacentHTML('beforeend', `<div class="msg ghost"><div class="avatar ${colorOf(l)}">${esc(initials(nameOf(l)))}</div><div class="mbody"><div class="mmeta"><span class="name">${esc(nameOf(l))}</span></div><div class="orig">${esc(o.text)}</div>${provBuf.get(o.key) ? `<div class="prov">${esc(provBuf.get(o.key))}</div>` : ''}</div></div>`);
   }
+  if (livePartial) { const l = { stream: livePartial.stream, spk: null, ts: Date.now() }; g.insertAdjacentHTML('beforeend', `<div class="msg ghost"><div class="avatar ${colorOf(l)}">${esc(initials(nameOf(l)))}</div><div class="mbody"><div class="mmeta"><span class="name">${esc(nameOf(l))}</span></div><div class="orig">${esc(livePartial.text)}</div></div></div>`); }
   const box = $('#transcript'); if (box.scrollTop + box.clientHeight >= box.scrollHeight - 140) box.scrollTop = box.scrollHeight;
-  $('#capline').textContent = [...open.values()].map((o) => o.text).join(' · ') || $('#capline').dataset.last || '';
+  $('#capline').textContent = [...open.values()].map((o) => o.text).join(' · ') || (livePartial && livePartial.text) || $('#capline').dataset.last || '';
 }
 
 // ---------- audio -> text -> sentences -> understanding ----------
 const provBuf = new Map(); // instant English per speaker while a sentence is still being assembled
 function newAssembler() {
   assembler = new Assembler({ onPartial: () => renderGhosts(assembler.open), onCommit: (c) => { renderGhosts(assembler.open); commit(c); } });
+}
+let livePartial = null, partialBusy = false, partialHold = 0, segSeq = 0;
+async function onPartial(label, audio) { // words appear while the person is still speaking; the final text replaces them
+  if (!running || partialBusy || pendingStt > 0 || Date.now() < partialHold) return;
+  partialBusy = true; const my = segSeq;
+  try {
+    const r = await mb.call('stt:transcribe', { audio, model: S.whisper, partial: true });
+    if (r.skipped) { partialHold = Date.now() + 4000; return; }
+    if (my !== segSeq) return; // the phrase ended while this was being worked out: the final text is already on its way
+    const text = (r.text || '').replace(/\s+/g, ' ').trim();
+    livePartial = text ? { stream: label === 'Them' ? 'sys' : 'mic', text } : null; renderGhosts(assembler.open);
+  } catch { partialHold = Date.now() + 4000; } finally { partialBusy = false; }
 }
 let soloChecked = false; // reset per meeting in start()
 function relabel(labels) { // move earlier lines to the person the clustering now thinks said them
@@ -83,7 +96,10 @@ function relabel(labels) { // move earlier lines to the person the clustering no
   if (changed) { clearTimeout(relabelT); relabelT = setTimeout(renderAll, 600); } // a long transcript is redrawn at most once in a while, never on every phrase
 }
 let relabelT = null;
+var uiPerf = { lag: [], render: [] }; { let last = performance.now(); setInterval(() => { const n = performance.now(); uiPerf.lag.push(Math.max(0, n - last - 250)); if (uiPerf.lag.length > 240) uiPerf.lag.shift(); last = n; }, 250); }
+const statOf = (x) => { if (!x.length) return null; const s = x.slice().sort((p, q) => p - q); return { n: s.length, avg: s.reduce((p, q) => p + q, 0) / s.length, p95: s[Math.min(s.length - 1, Math.floor(s.length * 0.95))], max: s[s.length - 1] }; };
 async function onSegment(label, audio, meta) {
+  segSeq++; livePartial = null;
   const stream = label === 'Them' ? 'sys' : 'mic';
   pendingStt++; if (running) status(`Listening… ${pendingStt > 1 ? pendingStt + ' phrases being transcribed' : ''}`, false, true);
   try {
@@ -316,9 +332,9 @@ async function start(resume) {
     const mic = await openMic(); let sys = null;
     if (!roomMode) { try { sys = await openSystemAudio(); } catch (e) { status('Their side is not available (' + e.message + '). Transcribing your microphone only.', true); } }
     captures = []; soloChecked = false; if (!resume) { spkCount = 0; spkNames = (await mb.call('speaker:reset')) || {}; } const want = roomMode ? Math.max(0, Math.min(40, parseInt($('#roomCount').value, 10) || 0)) : 0; mb.call('speaker:expected', { n: want }).catch(() => {}); newAssembler();
-    if (sys) { const c = new Capture('Them', sys, onSegment, null, { denoise: S.denoise !== false }); await c.start(); captures.push(c); }
+    if (sys) { const c = new Capture('Them', sys, onSegment, null, { denoise: S.denoise !== false, onPartial }); await c.start(); captures.push(c); }
     // Room meeting: the one microphone hears everyone, so it is treated like the "other side" and split into voices.
-    const m = new Capture(roomMode ? 'Them' : 'You', mic, onSegment, null, { denoise: S.denoise !== false }); await m.start(); captures.push(m);
+    const m = new Capture(roomMode ? 'Them' : 'You', mic, onSegment, null, { denoise: S.denoise !== false, onPartial }); await m.start(); captures.push(m);
     if (!(resume && session)) session = { id: 's' + Date.now(), title: (brief && (brief.name || (brief.generated && brief.generated.title))) || 'Meeting ' + new Date().toLocaleString(), startedAt: new Date().toISOString(), lines: [], briefId: brief && brief.id };
     if (!(resume && session)) { lines = []; seq = 0; interview = false; $('#interviewBanner').classList.add('hidden'); } renderAll(); $('#lastBar').classList.add('hidden'); shown = null; view('live'); paused = false; $('#endBtn').classList.add('hidden');
     running = true; setLive(true); showMode(); if (S.autoCompact !== false) setCompact(true); status(sttReady ? 'Listening…' : 'Loading the speech model (first run downloads it once)…', false, true);
@@ -812,6 +828,7 @@ $('#cdxNode').onclick = () => mb.call('setup:openNode');
 
 // ---------- automatic updates: install when idle, restart, then say what version you are on ----------
 setInterval(async () => { try { showUpd(await mb.call('update:state')); } catch {} }, 120000);
+$('#perfBtn').onclick = async () => { try { const t = await mb.call('perf:report', { ui: { lag: statOf(uiPerf.lag), render: statOf(uiPerf.render) } }); $('#perfTxt').textContent = t; try { await navigator.clipboard.writeText(t); $('#perfMsg').textContent = 'Copied. Paste it into your message.'; } catch { $('#perfMsg').textContent = 'Select the text below and copy it.'; } } catch (e) { $('#perfMsg').textContent = e.message; } };
 $('#noiseRed').onchange = (e) => saveSetting({ denoise: e.target.checked });
 $('#autoUpd').onchange = (e) => { saveSetting({ autoUpdate: e.target.checked }); if (e.target.checked) mb.call('update:state').then(showUpd).catch(() => {}); };
 (async () => {

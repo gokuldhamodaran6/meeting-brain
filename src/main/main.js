@@ -55,6 +55,7 @@ function createWindow() {
   win.webContents.setWindowOpenHandler(({ url }) => { shell.openExternal(url); return { action: 'deny' }; });
 }
 
+const { Perf } = require('./perf'); const perf = new Perf(); { let last = Date.now(); setInterval(() => { const n = Date.now(); perf.recLag(Math.max(0, n - last - 250)); last = n; }, 250).unref(); }
 let embw = null; const embPending = new Map(); let embSeq = 1;
 function startEmbed() {
   if (embw) return;
@@ -63,13 +64,14 @@ function startEmbed() {
   const down = () => { embw = null; for (const p of embPending.values()) p(null); embPending.clear(); };
   embw.on('error', down); embw.on('exit', down);
 }
-const embedAudio = (audio) => new Promise((resolve) => { startEmbed(); const id = embSeq++; embPending.set(id, resolve); embw.postMessage({ type: 'embed', id, audio }); setTimeout(() => { if (embPending.has(id)) { embPending.delete(id); resolve(null); } }, 20000); });
+const embedAudio = (audio) => new Promise((resolve) => { startEmbed(); const id = embSeq++, t0 = Date.now(); embPending.set(id, (v) => { perf.rec('embed', Date.now() - t0); resolve(v); }); embw.postMessage({ type: 'embed', id, audio }); setTimeout(() => { if (embPending.has(id)) { embPending.delete(id); resolve(null); } }, 20000); });
 function startStt() {
   if (stt) return;
   stt = new Worker(path.join(__dirname, 'stt-worker.js'), { workerData: { cacheDir: path.join(app.getPath('userData'), 'models') } });
   stt.on('message', (m) => {
     if (m.type === 'result') { const p = pending.get(m.id); if (p) { pending.delete(m.id); p.resolve(m); } }
     else if (m.type === 'bench') {
+      perf.bench = m.ms; perf.model = m.model; perf.partialsOk = m.ms <= 900; // fast enough to also transcribe while people are still talking
       const lighter = require('./speed').SpeedGovernor.calibrate(m.model, m.ms);
       if (lighter) { store.setSettings({ whisperAuto: lighter }); push('stt:event', { type: 'status', text: `Tuned for real time: this computer needs the ${lighter} speech model (${m.model} took ${(m.ms / 1000).toFixed(1)} s for 2 s of audio).` }); stt.postMessage({ type: 'load', model: lighter }); }
     }
@@ -206,24 +208,33 @@ h('settings:get', () => store.getSettings());
 h('settings:set', (p) => { if ('whisper' in p) p = { ...p, whisperAuto: '' }; /* a new choice is timed again */ const s = store.setSettings(p); if ('pinOnTop' in p || 'opacity' in p) applyPin(s); return s; });
 
 h('stt:load', ({ model }) => { startStt(); stt.postMessage({ type: 'load', model: require('./speed').SpeedGovernor.pick(model, store.getSettings().whisperAuto) }); return true; });
+h('perf:report', ({ ui } = {}) => perf.report({ platform: process.platform, arch: process.arch, cores: require('os').cpus().length, mem: Math.round(require('os').totalmem() / 1073741824), version: app.getVersion() }, ui || {}));
 h('speaker:expected', ({ n }) => { book.setExpected(n || 0); return true; });
 h('speaker:reset', () => { book.reset(store.getVoices()); return book.names(); });
 h('speaker:name', ({ idx, name }) => { const v = book.setName(idx, name); if (v) store.saveVoice(v); return book.names(); });
 h('speaker:voices', () => store.getVoices().map((v) => ({ name: v.name, n: v.n })));
 h('speaker:forget', ({ name }) => { store.deleteVoice(name); return true; });
 const { SpeedGovernor } = require('./speed'); const gov = new SpeedGovernor(); let sttWarm = false;
-h('stt:transcribe', async ({ audio, model, language, embed, instant, snrDb }) => {
+h('stt:transcribe', async ({ audio, model, language, embed, instant, snrDb, partial }) => {
   startStt();
+  if (partial) { // live words while someone is still speaking: only when the engine is idle and fast enough, never queued, never touches speakers
+    if (!perf.partialsOk || pending.size > 0 || embPending.size > 1) { perf.drops.partial++; return { skipped: true, text: '' }; }
+    const pid = sttSeq++, p0 = Date.now(), pm = SpeedGovernor.pick(model || store.getSettings().whisper, store.getSettings().whisperAuto);
+    const r = await new Promise((resolve) => { pending.set(pid, { resolve }); stt.postMessage({ type: 'transcribe', id: pid, audio, model: pm, language, embed: false, instant: false }); setTimeout(() => { if (pending.has(pid)) { pending.delete(pid); resolve({ text: '' }); } }, 8000); });
+    perf.rec('partial', Date.now() - p0); return { text: r.text || '', partial: true };
+  }
   const st = store.getSettings(), useModel = SpeedGovernor.pick(model || st.whisper, st.whisperAuto), id = sttSeq++, t0 = Date.now(), backlog = pending.size;
   const stt1 = new Promise((resolve) => { pending.set(id, { resolve }); stt.postMessage({ type: 'transcribe', id, audio, model: useModel, language, embed: false, instant: !!instant }); setTimeout(() => { if (pending.has(id)) { pending.delete(id); resolve({ text: '', error: 'timeout' }); } }, 60000); });
   // voice analysis runs beside the transcription, but never queues up behind itself: if it is still busy, this phrase keeps the previous speaker
   const wantVoice = !!embed && audio.length >= 16000 * 1.3 && embPending.size === 0 && backlog < 2;
+  if (embed && !wantVoice && audio.length >= 16000 * 1.3) perf.drops.embed++;
   const [t, embedding] = await Promise.all([stt1, wantVoice ? embedAudio(audio) : Promise.resolve(null)]);
+  perf.rec('stt', Date.now() - t0); perf.recRtf((Date.now() - t0) / 1000, audio.length / 16000); perf.model = useModel;
   if (t.error && !t.text) throw new Error(t.error);
   let speedNote = null;
   if (sttWarm) { const lighter = gov.record(useModel, (Date.now() - t0) / 1000, audio.length / 16000, backlog); if (lighter) { store.setSettings({ whisperAuto: lighter }); speedNote = `This computer is busy, so I switched to a lighter speech model (${lighter}) to keep up in real time.`; } } sttWarm = true; // the first result includes loading the model
   let speaker = null, seg = null, labels = null;
-  if (embed && t.text) { speaker = book.assign(embedding, audio.length / 16000, snrDb); seg = book.seg(); labels = book.labels; }
+  if (embed && t.text) { const a0 = process.hrtime.bigint(); speaker = book.assign(embedding, audio.length / 16000, snrDb); perf.rec('assign', Number(process.hrtime.bigint() - a0) / 1e6); seg = book.seg(); labels = book.labels; }
   return { text: t.text, english: t.english || '', speaker, seg, labels, count: book.count, names: book.names(), speedNote, model: useModel };
 });
 

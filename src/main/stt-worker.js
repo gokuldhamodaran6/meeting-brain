@@ -13,7 +13,7 @@ async function load(name) {
     parentPort.postMessage({ type: 'status', text: `Loading speech model (${name}). First run downloads it once.` });
     pipe = await pipeline('automatic-speech-recognition', MODELS[name] || MODELS.base, {
       dtype: { encoder_model: name === 'tiny' ? 'fp32' : 'fp32', decoder_model_merged: 'q8' },
-      device: 'cpu', session_options: { intraOpNumThreads: Math.max(2, require('os').cpus().length - 2), interOpNumThreads: 1 }, // leave a couple of cores for the app and the voice model
+      device: 'cpu', session_options: { intraOpNumThreads: Math.min(4, Math.max(2, Math.floor(require('os').cpus().length / 2))), interOpNumThreads: 1 }, // leave a couple of cores for the app and the voice model
       progress_callback: (p) => { if (p.status === 'progress' && p.file && p.file.endsWith('.onnx')) parentPort.postMessage({ type: 'progress', file: p.file, pct: Math.round(p.progress || 0) }); },
     });
     loadedName = name; loading = null;

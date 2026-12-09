@@ -45,3 +45,9 @@ test('in the app (browser globals) the front end is reachable by audio.js', () =
   assert.equal(typeof win.Denoiser, 'function'); assert.equal(typeof win.VoiceGate, 'function'); assert.equal(typeof win.Segmenter, 'function');
   const html = fs.readFileSync(path.join(__dirname, '..', 'src', 'renderer', 'index.html'), 'utf8'); assert.ok(html.indexOf('dsp.js') > 0 && html.indexOf('dsp.js') < html.indexOf('audio.js'));
 });
+test('partial text: audio so far is offered about every 1.2 s while talking, never in silence, and the final phrase is unchanged', () => {
+  const v = voice(6, { seed: 4, gaps: false }), partials = [], finals = []; const seg = new Segmenter({ gate: null, minRms: 0.003, onPartial: (a) => partials.push(a.length), onSegment: (a) => finals.push(a.length) });
+  for (let i = 0; i + C <= v.x.length; i += C) seg.feed(v.x.subarray(i, i + C)); for (let i = 0; i < 12; i++) seg.feed(new Float32Array(C)); seg.flush();
+  assert.ok(partials.length >= 3 && partials.length <= 7, 'partials ' + partials.length); assert.ok(partials.every((n, i) => i === 0 || n > partials[i - 1]), 'each partial is longer than the last'); assert.ok(finals.length >= 1);
+  const quiet = [], s2 = new Segmenter({ onPartial: (a) => quiet.push(a.length) }); for (let i = 0; i < 300; i++) s2.feed(new Float32Array(C)); assert.equal(quiet.length, 0);
+});

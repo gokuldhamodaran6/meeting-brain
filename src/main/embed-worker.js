@@ -26,6 +26,6 @@ parentPort.on('message', async (m) => {
   if (m.type !== 'embed') return;
   try {
     const audio = m.audio instanceof Float32Array ? m.audio : new Float32Array(m.audio.buffer, m.audio.byteOffset || 0, Math.floor((m.audio.byteLength || m.audio.length * 4) / 4));
-    parentPort.postMessage({ type: 'embedding', id: m.id, embedding: await embed(audio.length > 16000 * 8 ? audio.subarray(0, 16000 * 8) : audio) });
+    parentPort.postMessage({ type: 'embedding', id: m.id, embedding: await embed(audio.length > 16000 * 4 ? audio.subarray(0, 16000 * 4) : audio) });
   } catch (e) { parentPort.postMessage({ type: 'embedding', id: m.id, embedding: null, error: String(e.message || e).slice(0, 160) }); }
 });
