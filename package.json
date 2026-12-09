@@ -1,7 +1,7 @@
 {
   "name": "meeting-brain",
   "productName": "Meeting Brain",
-  "version": "2.13.0",
+  "version": "2.14.0",
   "description": "Live transcription, translation, word meanings and instant answers for meetings. Visible, consent-first, runs locally on your Claude login.",
   "main": "src/main/main.js",
   "scripts": {

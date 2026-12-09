@@ -30,7 +30,8 @@ function popAt(x, y, html, w = 300) {
 }
 
 // ---------- who is speaking ----------
-const nameOf = (l) => (l.stream === 'mic' ? 'You' : l.spk != null && (spkCount >= 2 || spkNames[l.spk]) ? (spkNames[l.spk] || `Speaker ${l.spk + 1}`) : 'Them');
+let roomMode = false;
+const nameOf = (l) => (l.stream === 'mic' ? 'You' : l.spk != null && (spkCount >= 2 || spkNames[l.spk] || roomMode) ? (spkNames[l.spk] || `Speaker ${l.spk + 1}`) : 'Them');
 const colorOf = (l) => (l.stream === 'mic' ? 'c0' : 'c' + (1 + ((spkCount >= 2 && l.spk != null ? l.spk : 0) % 7)));
 
 // ---------- transcript rendering ----------
@@ -84,7 +85,7 @@ async function onSegment(label, audio) {
     if (r.names) { let ch = false; for (const k in r.names) if (spkNames[k] !== r.names[k]) { spkNames[k] = r.names[k]; ch = true; } if (ch) renderAll(); }
     if (r.count && r.count !== spkCount) { const was = spkCount; spkCount = r.count; if (was < 2 && spkCount >= 2) renderAll(); if (spkCount > was && was >= 1 && !(r.names && r.names[spkCount - 1])) status('A new voice joined. Click their name in the transcript to tell me who it is.', false, true); }
     const text = (r.text || '').replace(/\s+/g, ' ').trim();
-    if (!soloChecked && lines.length >= 4 && running) { soloChecked = true; $('#soloHint').classList.toggle('hidden', captures.length > 1); }
+    if (!soloChecked && lines.length >= 4 && running) { soloChecked = true; $('#soloHint').classList.toggle('hidden', captures.length > 1 || roomMode); }
     if (!text || (text.split(' ').length < 2 && text.length < 4)) return;
     if (stream === 'mic' && script.active) scriptHear(text);
     const spk = stream === 'sys' ? r.speaker : null;
@@ -234,7 +235,7 @@ document.addEventListener('click', async (e) => {
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape') { $('#pop').classList.add('hidden'); $('#settings').classList.add('hidden'); } });
 
 // ---------- session control ----------
-const openConsent = () => { $('#consentChk').checked = false; $('#consentGo').disabled = true; $('#consent').classList.remove('hidden'); };
+const openConsent = () => { $('#roomChk').checked = !!S.roomMode; $('#consentChk').checked = false; $('#consentGo').disabled = true; $('#consent').classList.remove('hidden'); };
 let pickSel = '';
 const whenLbl = (w) => { if (!w) return 'No time set'; const d = new Date(w); return isNaN(d) ? 'No time set' : dateLbl(d) + ', ' + timeLbl(d); };
 function sortBriefs(list) {
@@ -288,7 +289,7 @@ $('#endKeep').onclick = () => $('#endAsk').classList.add('hidden');
 $('#endBtn').onclick = () => { if (confirm('End this meeting? It is saved with its summary, and the next Start is a new meeting.')) endMeeting(); };
 $('#consentChk').onchange = (e) => { $('#consentGo').disabled = !e.target.checked; };
 $('#consentNo').onclick = () => $('#consent').classList.add('hidden');
-$('#consentGo').onclick = () => { $('#consent').classList.add('hidden'); start(); };
+$('#consentGo').onclick = () => { roomMode = $('#roomChk').checked; saveSetting({ roomMode }); $('#consent').classList.add('hidden'); start(); };
 function setLive(on) {
   $('#live').classList.toggle('on', on); $('#liveTxt').textContent = on ? 'Transcribing' : 'Ready';
   const b = $('#startBtn'); b.textContent = on ? 'Stop' : 'Start'; b.classList.toggle('stop', on);
@@ -298,10 +299,11 @@ async function start(resume) {
     if (!resume) { const u = await mb.call('usage:get'); if (u.blocked) { status('You have used your 10 free meetings this month. It resets next month. Open Account to see upgrade options.', true); $('#acct').classList.remove('hidden'); return; } }
     status('Opening microphone and system audio…', false, true);
     const mic = await openMic(); let sys = null;
-    try { sys = await openSystemAudio(); } catch (e) { status('Their side is not available (' + e.message + '). Transcribing your microphone only.', true); }
+    if (!roomMode) { try { sys = await openSystemAudio(); } catch (e) { status('Their side is not available (' + e.message + '). Transcribing your microphone only.', true); } }
     captures = []; soloChecked = false; if (!resume) { spkCount = 0; spkNames = (await mb.call('speaker:reset')) || {}; } newAssembler();
     if (sys) { const c = new Capture('Them', sys, onSegment); await c.start(); captures.push(c); }
-    const m = new Capture('You', mic, onSegment); await m.start(); captures.push(m);
+    // Room meeting: the one microphone hears everyone, so it is treated like the "other side" and split into voices.
+    const m = new Capture(roomMode ? 'Them' : 'You', mic, onSegment); await m.start(); captures.push(m);
     if (!(resume && session)) session = { id: 's' + Date.now(), title: (brief && (brief.name || (brief.generated && brief.generated.title))) || 'Meeting ' + new Date().toLocaleString(), startedAt: new Date().toISOString(), lines: [], briefId: brief && brief.id };
     if (!(resume && session)) { lines = []; seq = 0; interview = false; $('#interviewBanner').classList.add('hidden'); } renderAll(); $('#lastBar').classList.add('hidden'); shown = null; view('live'); paused = false; $('#endBtn').classList.add('hidden');
     running = true; setLive(true); if (S.autoCompact !== false) setCompact(true); status(sttReady ? 'Listening…' : 'Loading the speech model (first run downloads it once)…', false, true);
